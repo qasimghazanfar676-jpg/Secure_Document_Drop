@@ -1,0 +1,111 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+    Home | Secure Document Drop
+{% endblock %}
+
+{% block content %}
+
+<section class="hero">
+
+    <h1>Your Documents. Your Control.</h1>
+
+    <p>
+        A secure document-sharing platform designed to protect
+        confidential information through encrypted storage,
+        controlled access and activity monitoring.
+    </p>
+
+    <div class="hero-actions">
+
+        {% if session.get('user_id') %}
+
+            <a href="/dashboard" class="btn">
+                Go to Dashboard
+            </a>
+
+            <a href="/upload" class="btn btn-secondary">
+                Upload Document
+            </a>
+
+        {% else %}
+
+            <a href="/register" class="btn">
+                Get Started
+            </a>
+
+            <a href="/login" class="btn btn-secondary">
+                Login
+            </a>
+
+        {% endif %}
+
+    </div>
+
+</section>
+
+<section>
+
+    <h2 class="text-center">Designed for Secure Sharing</h2>
+
+    <p class="text-center text-muted">
+        Explore the planned security capabilities of our platform.
+    </p>
+
+    <div class="card-grid">
+
+        <article class="card">
+            <h3>Encrypted Storage</h3>
+            <p class="text-muted">
+                Protect confidential documents using
+                ChaCha20-Poly1305 authenticated encryption.
+            </p>
+        </article>
+
+        <article class="card">
+            <h3>Controlled Access</h3>
+            <p class="text-muted">
+                Share documents using temporary links with
+                expiration times, viewing limits and optional
+                password protection.
+            </p>
+        </article>
+
+        <article class="card">
+            <h3>Identity Protection</h3>
+            <p class="text-muted">
+                Protect user accounts through secure password
+                hashing and two-factor authentication.
+            </p>
+        </article>
+
+        <article class="card">
+            <h3>Document Watermarking</h3>
+            <p class="text-muted">
+                Discourage unauthorized redistribution through
+                personalized document watermarks.
+            </p>
+        </article>
+
+        <article class="card">
+            <h3>Audit Monitoring</h3>
+            <p class="text-muted">
+                Track document access and security-related
+                activities through audit logs.
+            </p>
+        </article>
+
+        <article class="card">
+            <h3>Access Revocation</h3>
+            <p class="text-muted">
+                Maintain control over shared documents by
+                revoking access links when necessary.
+            </p>
+        </article>
+
+    </div>
+
+</section>
+
+{% endblock %}
