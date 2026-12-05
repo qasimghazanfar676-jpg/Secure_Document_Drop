@@ -1,6 +1,6 @@
 import os
 import click
-from flask import Flask
+from flask import Flask, render_template
 from dotenv import load_dotenv
 from db import close_db, init_db
 
@@ -35,4 +35,45 @@ def init_db_command():
     # Home page route
 @app.route("/")
 def home():
-    return "Secure Document Drop - Application is running."
+    return render_template("home.html")
+
+# Generic HTTP error handlers
+
+@app.errorhandler(403)
+def forbidden(error):
+    return render_template(
+        "error.html",
+        code=403,
+        heading="Access Denied",
+        message="You do not have permission to access this resource."
+    ), 403
+
+
+@app.errorhandler(404)
+def not_found(error):
+    return render_template(
+        "error.html",
+        code=404,
+        heading="Page Not Found",
+        message="The requested resource could not be found."
+    ), 404
+
+
+@app.errorhandler(413)
+def content_too_large(error):
+    return render_template(
+        "error.html",
+        code=413,
+        heading="File Too Large",
+        message="The uploaded request exceeds the allowed size limit."
+    ), 413
+
+
+@app.errorhandler(500)
+def internal_server_error(error):
+    return render_template(
+        "error.html",
+        code=500,
+        heading="Internal Server Error",
+        message="Something went wrong. Please try again later."
+    ), 500
