@@ -1,335 +1,524 @@
-Secure Document Drop
-Project Overview
-Secure Document Drop is a web-based information security application developed for the CS-353 Information Security course at NUST SEECS.
+# Secure Document Drop
 
-The application aims to allow users to securely upload and share confidential documents through controlled, temporary access links.
-Planned Features
-- Encrypted document storage using ChaCha20-Poly1305
-- Secure user authentication using bcrypt
-- Random and expiring document-sharing links
-- Password-protected links
-- Document view limits and link revocation
-- Visible document watermarking
-- Hidden watermarking using steganography
-- TOTP-based two-factor authentication
-- CSRF protection and secure session configuration
-- Rate limiting and account lockout
-- Security audit logging and alerting
-- Upload validation and EXIF metadata stripping
-Technology Stack
-- Python
-- Flask
-- SQLite
-- bcrypt
-- PyOTP
-- QRCode
-- Flask-WTF
-- Flask-Limiter
-- Pillow
-- Cryptography
-- python-dotenv
-- HTML
-- CSS
-- Jinja
-Local Setup (Windows)
-1. Clone the repository
+A Flask-based information security course project for CS-353, NUST SEECS, Group 08. The goal is controlled, temporary sharing of confidential documents. The Week 1 implementation supports authenticated upload, encrypted storage and owner-only preview. Recipient sharing is not implemented yet.
+
+## Current Functionality
+
+- Registration and login using salted bcrypt password hashes.
+- POST-only logout.
+- Signed Flask session cookies with HttpOnly and SameSite=Lax.
+- PNG, JPEG and PDF upload validation.
+- 5 MiB file-size limit and 6 MiB HTTP request-body limit.
+- ChaCha20-Poly1305 authenticated encryption.
+- Randomized encrypted storage filenames.
+- Filename-bound Associated Authenticated Data (AAD).
+- Parameterized SQL queries.
+- Ownership-based document listing and preview.
+- Upload audit logging.
+- Database rollback and encrypted-file cleanup on failed uploads.
+- In-memory authenticated document decryption.
+- PDF revalidation before preview.
+- Preview security headers.
+- Responsive dark-themed interface.
+- Jinja automatic HTML escaping.
+- Generic HTTP error pages.
+
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Python | Application development |
+| Flask | Web application framework |
+| SQLite | Database |
+| bcrypt | Password hashing |
+| Cryptography | Authenticated document encryption |
+| Pillow | Image validation |
+| pypdf | PDF parsing and validation |
+| python-dotenv | Environment configuration |
+| Flask-Limiter | Rate-limiting infrastructure |
+| Flask-WTF | Planned CSRF protection |
+| PyOTP | Planned TOTP authentication |
+| QRCode | Planned TOTP enrollment |
+| HTML, CSS and Jinja | User interface |
+
+Python 3.14.5 was used during Week 1 verification.
+
+## Local Setup (Windows PowerShell)
+
+The repository is private. Authorized GitHub access is required.
+
+### 1. Clone the Repository
+
+```powershell
 git clone https://github.com/qasimghazanfar676-jpg/Secure_Document_Drop.git
 cd Secure_Document_Drop
-2. Create a virtual environment
+```
+
+### 2. Create the Virtual Environment
+
+```powershell
 python -m venv .venv
-3. Activate the virtual environment
-.\.venv\Scripts\Activate.ps1
-4. Install dependencies
-python -m pip install -r requirements.txt
-5. Generate local environment configuration
-Run the following command once, only if the .env file does not already exist:
-python -c "import secrets; from pathlib import Path; Path('.env').write_text('SECRET_KEY=' + secrets.token_hex(32) + '\nDOC_KEY=' + secrets.token_hex(32) + '\nDATABASE_PATH=instance/app.db\n', encoding='utf-8')"
-Do not overwrite existing keys or commit the .env file.
+```
 
-Each developer maintains separate local environment keys and a separate local database.
-6. Verify dependencies
-python -c "import flask, bcrypt, pyotp, qrcode, flask_wtf, flask_limiter, PIL, cryptography, dotenv; print('All libraries imported successfully')"
-Security Rules
-- Never commit secret keys or environment files containing secrets.
-- Never commit uploaded documents or local databases.
-- Never store user passwords in plaintext.
-- Use parameterized SQL queries.
-- Store passwords using bcrypt.
-- Never expose internal exception details to users.
-- Avoid bypassing Jinja automatic HTML escaping for untrusted content.
-- Use POST requests for state-changing operations, except documented protocol-specific requirements.
-- Enforce authentication and authorization on the server.
-- Perform security attack tests only against the local application.
-- Use separate Git branches for development tasks.
-- Follow the agreed module interfaces specified in the Workplan PDF.
-- Keep Flask debug mode disabled during normal testing.
-Database Initialization
-Initialize the local SQLite database:
-flask --app app init-db
-This creates instance/app.db with four tables:
-- users
-- documents
-- links
-- audit_log
-Each developer maintains a separate local database using the shared schema.sql file.
+### 3. Install Dependencies
 
-Running the initialization command again does not delete existing records.
-Running the Application
-Start the Flask development server:
-flask --app app run
-Open http://127.0.0.1:5000 in your browser.
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+```
 
-Press Ctrl+C in the terminal to stop the server.
+### 4. Generate Local Environment Configuration
 
-The development server must only be used for local testing.
-Current Application Structure
+Run this command only once when `.env` does not already exist:
+
+```powershell
+.\.venv\Scripts\python.exe -c "import secrets; from pathlib import Path; Path('.env').open('x', encoding='utf-8').write('SECRET_KEY=' + secrets.token_hex(32) + '\nDOC_KEY=' + secrets.token_hex(32) + '\nDATABASE_PATH=instance/app.db\n')"
+```
+
+Exclusive creation mode prevents accidental replacement of existing keys.
+
+Each developer maintains independent local environment keys, databases and uploaded documents.
+
+Never commit the `.env` file.
+
+Changing DOC_KEY makes previously encrypted documents unreadable unless the original key remains available. Changing SECRET_KEY invalidates previously signed session cookies.
+
+### 5. Initialize the Database
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app init-db
+```
+
+Expected output:
+
+```text
+Database initialized successfully.
+```
+
+Database initialization is repeatable and does not delete existing records.
+
+### 6. Run the Application
+
+```powershell
+.\.venv\Scripts\python.exe -m flask --app app run
+```
+
+Open:
+
+http://127.0.0.1:5000
+
+Stop the server using Ctrl+C.
+
+The Flask development server is intended for local testing only.
+
+## Project Architecture
+
+```text
 Secure_Document_Drop/
 |-- app.py
 |-- auth.py
 |-- db.py
 |-- schema.sql
+|-- crypto_store.py
+|-- validation.py
+|-- audit.py
+|-- ratelimit.py
+|-- watermark.py
 |-- requirements.txt
 |-- .env.example
 |-- .gitignore
 |-- README.md
 |-- HANDOFF.md
 |-- templates/
-|   |-- .gitkeep
 |   |-- base.html
 |   |-- home.html
 |   |-- error.html
 |   |-- _csrf.html
 |   |-- register.html
 |   |-- login.html
-|   `-- dashboard.html
+|   |-- dashboard.html
+|   `-- upload.html
 |-- static/
-|   |-- .gitkeep
 |   `-- style.css
 |-- tests/
+|   |-- __init__.py
+|   |-- pdf_samples.py
+|   |-- test_crypto_store.py
+|   |-- test_validation.py
+|   |-- test_interfaces.py
+|   |-- test_week1_integration.py
 |   `-- attacks/
 `-- docs/
     `-- evidence/
-This structure reflects the W1-T4 development branch before integration into main.
+```
 
-The .env, .venv, instance and uploads directories or files are excluded from version control as applicable.
-User Interface
-The application uses server-side rendering with Flask and Jinja.
-Base Template
-The base.html template provides:
-- Shared navigation bar
-- Session-dependent navigation
-- Reusable flash notifications
-- Shared page structure
-- Consistent footer
-- Local CSS stylesheet integration
-Home Page
-The home page introduces the application and its planned security capabilities:
-- Encrypted storage
-- Controlled access
-- Identity protection
-- Document watermarking
-- Audit monitoring
-- Access revocation
-Responsive Design
-The interface uses a consistent dark theme with responsive layouts for desktop and mobile browsers.
+Local environment files, virtual environments, databases and encrypted uploads are excluded from version control.
 
-The stylesheet provides reusable styling for:
-- Navigation bars
-- Buttons
-- Forms
-- Input fields
-- Cards
-- Tables
-- Flash notifications
-- Error pages
-- Keyboard focus indicators
-No external CSS frameworks or CDN dependencies are required.
-Error Handling
-The application provides custom error pages for:
-HTTP Status	Description
-403	Access Denied
-404	Page Not Found
-413	File Too Large
-500	Internal Server Error
+## Module Responsibilities
 
+| Module | Responsibility |
+|---|---|
+| app.py | Application configuration, routes, upload integration, document preview and error handling |
+| auth.py | Registration, login, password hashing and session protection |
+| db.py | SQLite connections, timestamps and client IP retrieval |
+| schema.sql | Shared database schema |
+| crypto_store.py | Encryption, authenticated decryption and file deletion |
+| validation.py | Upload validation and resource limits |
+| audit.py | Database-backed audit logging |
+| ratelimit.py | Rate-limiting infrastructure and account lockout interfaces |
+| watermark.py | Planned watermarking interface |
+| templates/ | Server-rendered HTML templates |
+| static/ | Local CSS stylesheet |
+| tests/ | Automated security and application integration tests |
+| docs/evidence/ | Non-sensitive verification records |
 
-Generic error responses prevent unnecessary disclosure of internal application details.
+## Database Schema
 
-Detailed unexpected errors remain available in server-side logs rather than being exposed through HTTP responses.
-Authentication and Dashboard
-The authentication module in auth.py uses a Flask Blueprint and reusable hash_password(), check_password() and login_required() helpers.
-Route	Methods	Behaviour
-/	GET	Public home page
-/register	GET, POST	Account registration and input validation
-/login	GET, POST	Credential verification and session establishment
-/logout	POST	Clear the current session and redirect home
-/dashboard	GET	Protected dashboard and account lookup
+The SQLite database contains four tables:
 
+- users
+- documents
+- links
+- audit_log
 
-Registration Policy
-- Usernames: 3 to 30 ASCII letters, digits or underscores; leading and trailing whitespace is stripped.
-- Passwords: at least 10 characters and at most 72 UTF-8 bytes.
+Foreign key enforcement is enabled.
+
+The links table is available, but recipient-sharing functionality is scheduled for Week 2.
+
+## Application Routes
+
+| Route | Methods | Access |
+|---|---|---|
+| / | GET | Public |
+| /register | GET, POST | Account registration |
+| /login | GET, POST | Authentication |
+| /logout | POST | Session clearing |
+| /dashboard | GET | Authenticated user |
+| /upload | GET, POST | Authenticated user |
+| /document/<int:document_id>/preview | GET | Document owner only |
+
+## Authentication
+
+The application uses a Flask authentication Blueprint and reusable authentication helpers.
+
+### Registration Policy
+
+- Usernames contain 3 to 30 ASCII letters, digits or underscores.
+- Surrounding whitespace is stripped on the server.
+- Passwords must contain at least 10 characters.
+- Passwords must not exceed 72 UTF-8 bytes.
 - Password confirmation must match.
-- No mandatory character classes or common-password blocklist are currently enforced.
-- Duplicate usernames are rejected through the database uniqueness constraint and a generic registration error.
-- Passwords are stored as salted bcrypt hashes, never as plaintext in the password_hash field.
-Login and Sessions
-- Incorrect credentials produce the same message: Invalid username or password, with HTTP 401.
-- Successful login clears previous session state, stores only user_id and redirects to /dashboard.
-- Flask uses a signed, not encrypted, client-side session cookie.
-- HttpOnly is enabled and SameSite is Lax; Secure is disabled for localhost HTTP only and must be enabled for HTTPS deployment.
-- The dashboard requires authentication and checks that the user still exists in the database.
-- Logout clears the current browser session. GET /logout is rejected with HTTP 405.
-- All three reviewed application SQL queries use parameter placeholders.
-Try the Authentication Flow
-1. Initialize the database and start Flask using the commands above.
-2. Visit /register and create a disposable local test account using the registration policy.
-3. Verify that incorrect credentials are rejected at /login.
-4. Log in with valid credentials and confirm the dashboard displays the correct username.
-5. Inspect the session cookie attributes in browser Developer Tools without exposing its value.
-6. Log out and revisit /dashboard; the application must redirect to /login.
-The dashboard currently displays placeholders for document management, sharing links and audit monitoring.
-Development Status
-W1-T1: Repository and Scaffold
-Completed and merged into main.
+- Duplicate usernames are rejected.
+- Passwords are stored using salted bcrypt hashes.
 
-Implemented:
-- Private GitHub repository
-- Python virtual environment
-- Dependency installation
-- Environment configuration
-- Git ignore rules
-- Project directory structure
-- Initial project documentation
-- Shared development workflow
-W1-T2: Flask Application and Database
-Completed, merged into main and verified after integration.
+### Session Security
 
-Implemented and locally tested:
-- Flask application configuration
-- Environment-based secret key management
-- Missing secret key startup protection
-- SQLite database schema
-- Foreign key enforcement
-- Database connection reuse
-- Automatic database connection cleanup
-- UTC timestamp helper
-- Client IP helper
-- Repeatable database initialization
-- Basic home route
-Verification Results
-- Database initialization: PASS
-- Repeated database initialization: PASS
-- Four database tables verified: PASS
-- All 33 column names verified: PASS
-- Foreign key enforcement: PASS
-- Invalid foreign key insertion rejected: PASS
-- Database connection reuse: PASS
-- Automatic database connection cleanup: PASS
-- Missing SECRET_KEY protection: PASS
-- Preliminary SQL source-code review: PASS
-- Home route returns HTTP 200: PASS
-- Post-merge application verification: PASS
-W1-T3: Base User Interface
-Completed, merged through pull request #3 and verified after integration (merge commit ade8b95).
+- Successful login clears previous session state.
+- The authenticated user ID is stored in the Flask session.
+- HttpOnly is enabled.
+- SameSite is configured as Lax.
+- Secure is disabled for localhost HTTP testing only.
+- Logout uses POST.
+- Protected routes require authentication.
+- Flask session cookies are signed, not encrypted.
 
-Implemented:
-- Reusable base HTML template using Jinja template inheritance
-- Session-dependent navigation for guest and authenticated users
-- POST-based logout form
-- Responsive dark-themed CSS stylesheet
-- Reusable styling for forms, buttons, cards and tables
-- Flash messages with success, error and warning categories
-- Reusable CSRF template placeholder
-- Home page displaying planned security capabilities
-- Custom HTTP 403, 404, 413 and 500 error pages
-- Generic error messages to reduce information disclosure
-- Jinja autoescaping for untrusted template content
-Verification Results
-- Base template compilation: PASS
-- Home page returns HTTP 200: PASS
-- CSS stylesheet returns HTTP 200: PASS
-- Guest navigation rendering: PASS
-- Authenticated navigation using simulated sessions: PASS
-- Logout form uses POST: PASS
-- Success flash notification: PASS
-- Error flash notification: PASS
-- Warning flash notification: PASS
-- HTML escaping of script payload: PASS
-- Absence of Jinja safe filters: PASS
-- Empty CSRF placeholder: PASS
-- HTTP 403 error handler: PASS
-- HTTP 404 error handler: PASS
-- HTTP 413 error handler: PASS
-- HTTP 500 error handler: PASS
-- Unknown route returns HTTP 404: PASS
-- Internal exception message hidden from HTTP response: PASS
-- Traceback hidden from HTTP response: PASS
-- Visible responsive layout at 400px: PASS
-All 13 consolidated automated interface and template security checks passed successfully.
+## Secure Document Upload
 
-Responsive layout verification was performed visually using Chrome DevTools at a 400 x 800 pixel viewport.
-W1-T4: Registration and Login
-Implementation and local verification completed on p1/w1-t4-authentication. Repository security review, commit, pull request, merge and post-merge verification are pending.
+The upload process follows these steps:
 
-Implemented:
-- Authentication Blueprint and reusable bcrypt password helpers.
-- Server-side username and password validation and duplicate username handling.
-- Parameterized registration and login queries.
-- Neutral authentication failure responses.
-- Session clearing and authenticated user ID storage.
-- POST-only logout and reusable login_required decorator.
-- Explicit HttpOnly and SameSite=Lax session cookie settings.
-- Protected dashboard and stale-session rejection.
-- Registration, login and dashboard templates.
-- Integration hooks for later rate limiting, audit logging and TOTP.
-Verification Results
-- Initial account creation and bcrypt verification: 6/6 PASS.
-- Reusable bcrypt helper tests, including random salts and the 72-byte limit: 8/8 PASS.
-- Registration validation, duplicate usernames and regression tests: 15/15 PASS.
-- Login verification: 13/13 checks passed across the original and corrected isolated tests.
-- Session management: all 10 checks verified, including authenticated navigation rechecked during logout testing.
-- POST logout and navigation: 12/12 PASS.
-- Authentication decorator: 8/8 PASS using temporary routes and simulated sessions.
-- Session cookie configuration and emitted attributes: 8/8 PASS.
-- Protected dashboard and stale-session handling: 10/10 PASS.
-- Browser verification: invalid credentials rejected, successful login displays the dashboard, HttpOnly and SameSite=Lax confirmed, Secure unchecked for localhost, and dashboard access blocked after logout.
-- Actual local demo account password storage: 5/5 PASS, including bcrypt prefix, 60-character hash length and password verification.
-- SQL source review: registration INSERT, login SELECT and dashboard SELECT all parameterized.
-The original identical-login-response test failed when using a shared client with possible leftover flash messages. A corrected test with independent clients produced identical HTTP 401 response bodies. No application code change was required for that issue.
-Remaining Week 1 Tasks
-- Close W1-T4 through repository review, commit, pull request, merge and post-merge verification.
-- W1-T5: Upload page and document list
-- W1-T6: Owner document preview
-- W1-T7: Joint Week 1 verification
-Current Limitations
-- Registration and basic authentication are implemented; rate limiting, account lockout, audit integration and TOTP are pending.
-- Neutral login errors reduce response-based enumeration but timing differences may still exist.
-- Password policy does not yet reject common passwords.
-- Flask sessions are signed, not encrypted; logout does not revoke previously copied valid cookies server-side.
-- Secure cookie attribute is intentionally disabled for local HTTP; enable it for HTTPS deployment.
-- POST alone does not prevent CSRF. The reusable CSRF template remains a placeholder until Week 3.
-- Dashboard authentication is implemented; document/link ownership authorization is pending.
-- Upload navigation and dashboard document features are placeholders until W1-T5.
-- Document upload, encryption integration and upload size enforcement are pending.
-- The home page describes planned security capabilities rather than fully operational mechanisms.
-- Template escaping and targeted SQL tests are not a comprehensive application security audit.
-- Person 2's security modules are pending corrections, independent runtime verification and integration. W1-T5 must not begin before the required modules are approved and merged.
-- Physical mobile device compatibility has not been independently verified; W1-T3 layout testing was visual at 400px.
-Development Workflow
-Before starting a new development task, synchronize the local main branch:
+1. Verify the authenticated user.
+2. Retrieve the submitted document.
+3. Validate the extension, file content and size.
+4. Encrypt the document.
+5. Store the encrypted bytes under a random filename.
+6. Insert document metadata using parameterized SQL.
+7. Record the UPLOAD audit event.
+8. Commit the database transaction.
+9. Redirect to the dashboard.
+
+If an operation fails before the database transaction commits, the application rolls back pending changes and attempts to remove the encrypted file.
+
+### Upload Validation
+
+Supported formats:
+
+- PNG
+- JPG and JPEG
+- PDF
+
+The validation mechanism checks:
+
+- Allowed extensions.
+- File signatures.
+- Empty files.
+- File size.
+- Invalid filenames.
+- Image structure and dimensions.
+- Image pixel count.
+- PDF structure.
+- Unsupported password-protected PDFs.
+- Selected unsafe PDF actions and embedded content.
+- PDF resource consumption limits.
+
+PDF validation uses pypdf with strict parsing and inspection of compressed objects.
+
+### Defence in Depth
+
+| Security Layer | Restriction |
+|---|---|
+| Flask request-body limit | 6 MiB |
+| Document validation limit | 5 MiB |
+
+The difference allows normal multipart form overhead while enforcing the actual document-size policy.
+
+## Document Encryption
+
+Documents are encrypted using ChaCha20-Poly1305.
+
+Encryption properties:
+
+- 256-bit encryption key.
+- Random 96-bit nonce.
+- 128-bit authentication tag.
+- Storage filename used as AAD.
+- Random 32-character hexadecimal storage filename with a .bin extension.
+
+Encrypted file structure:
+
+```text
+12-byte nonce || ciphertext || 16-byte authentication tag
+```
+
+Encrypted file size equals the original document size plus 28 bytes.
+
+Filename-bound AAD prevents an encrypted document from being substituted under another valid storage filename without authentication failure.
+
+The original document filename is retained as database metadata and is not used as the storage path.
+
+## Ownership-Based Access Control
+
+The dashboard retrieves documents belonging only to the authenticated user.
+
+Document preview queries match both document ID and owner ID:
+
+```sql
+WHERE id = ? AND owner_id = ?
+```
+
+Authorization occurs before decryption.
+
+This prevents unauthorized access through manipulated document identifiers in the tested preview endpoint.
+
+Unknown documents and documents belonging to another user return HTTP 404.
+
+## Secure Document Preview
+
+The preview workflow:
+
+1. Verify authentication.
+2. Verify document ownership.
+3. Retrieve the encrypted document.
+4. Authenticate and decrypt the document in memory.
+5. Verify document size and allowed MIME type.
+6. Revalidate PDF content when applicable.
+7. Return the document with security headers.
+
+Missing or tampered encrypted documents produce a generic HTTP 500 response.
+
+The preview implementation does not create additional plaintext files in document storage.
+
+### Preview Security Headers
+
+- Content-Disposition: inline
+- Cache-Control: no-store
+- Pragma: no-cache
+- X-Content-Type-Options: nosniff
+- X-Frame-Options: DENY
+- Referrer-Policy: no-referrer
+- Content-Security-Policy
+
+Separate CSP policies are applied to successful document responses and HTML error responses.
+
+## Audit Logging
+
+Successful uploads generate an UPLOAD audit event.
+
+Recorded information includes:
+
+- Document ID.
+- Owner ID.
+- Client IP address.
+- UTC timestamp.
+- Action type.
+
+Automated security alerts remain scheduled for later implementation.
+
+## User Interface
+
+The application uses Flask, Jinja and a local CSS stylesheet.
+
+Implemented interface components:
+
+- Public home page.
+- Registration page.
+- Login page.
+- Protected dashboard.
+- Document upload form.
+- Owner-specific document table.
+- Preview buttons.
+- Session-dependent navigation.
+- Flash notifications.
+- Responsive dark theme.
+- Generic HTTP error pages.
+
+No external CSS frameworks or CDN dependencies are required.
+
+## Error Handling
+
+| HTTP Status | Purpose |
+|---|---|
+| 400 | Invalid request or rejected document |
+| 401 | Invalid authentication credentials |
+| 403 | Access denied |
+| 404 | Resource not found or unauthorized document |
+| 405 | Unsupported HTTP method |
+| 413 | Request exceeds allowed size |
+| 500 | Internal server error |
+
+Unexpected implementation details remain in server-side logs rather than being disclosed through HTTP responses.
+
+## Security Principles
+
+| Principle | Implementation |
+|---|---|
+| Confidentiality | Encrypted storage and document ownership checks |
+| Integrity | Poly1305 authentication and parameterized SQL |
+| Availability | File-size and parser resource restrictions |
+| Accountability | Upload audit logging |
+| Defence in Depth | Multiple validation and authorization layers |
+| Least Privilege | Owner-specific document access |
+
+## Automated Testing
+
+Run the complete test suite:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Run Week 1 application integration tests independently:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest tests.test_week1_integration -v
+```
+
+Integration tests use temporary databases, independently generated encryption keys and temporary storage directories.
+
+The original security module suite contains 84 tests.
+
+The Week 1 integration suite adds nine test methods covering multiple application-level assertions.
+
+The combined suite passed all 93 tests in 9.353 seconds.
+
+Historical verification results are recorded in:
+
+```text
+docs/evidence/week1_verification.md
+```
+
+## Development Status
+
+| Task | Status |
+|---|---|
+| W1-T1 Repository and scaffold | Complete |
+| W1-T2 Flask application and database | Complete |
+| W1-T3 Base user interface | Complete |
+| W1-T4 Registration and authentication | Complete |
+| Person 2 security module integration | Complete |
+| W1-T5 Secure document upload and listing | Complete |
+| W1-T6 Secure owner document preview | Complete |
+| W1-T7 Joint verification and documentation | In progress |
+
+Fresh-clone verification was completed on application baseline 51ae4a6.
+
+Results:
+
+- 84 security unit tests passed.
+- 19 end-to-end application checks passed.
+- No broken dependencies detected.
+- Sensitive local files excluded from Git.
+- Independent database initialization completed.
+
+Final Week 1 approval requires successful integration of the new test suite, partner verification and creation of the week1-done tag.
+
+## Planned Security Features
+
+The following mechanisms are not fully implemented in Week 1:
+
+- Random document-sharing links.
+- Link expiration.
+- Maximum document view limits.
+- Password-protected sharing links.
+- Link revocation.
+- Document deletion workflow.
+- Rate-limiting enforcement.
+- Account lockout.
+- Visible watermarking.
+- Hidden watermarking using steganography.
+- TOTP-based two-factor authentication.
+- CSRF protection.
+- Automated security alerts.
+- EXIF metadata stripping.
+
+## Known Security Limitations
+
+- PDF validation reduces risk but does not guarantee comprehensive sanitization.
+- Legitimate interactive PDFs may be rejected.
+- PDF processing deadlines are cooperative rather than hard execution timeouts.
+- Native browser PDF preview is not equivalent to isolated server-side rendering.
+- Flask multipart parsing may temporarily spool plaintext to disk before encryption.
+- SQLite and filesystem operations are not fully atomic together during crashes or unexpected failures.
+- Database metadata and audit records are not encrypted by the document storage mechanism.
+- Audit records are not tamper-proof.
+- Browser previews cannot prevent screenshots or retention of viewed content.
+- Common-password screening is not implemented.
+- Neutral authentication errors do not eliminate timing-based username enumeration.
+- Previously copied valid session cookies may remain usable after logout.
+- POST and SameSite alone do not provide comprehensive CSRF protection.
+- HTTPS and Secure session cookies are required for deployment.
+- Physical mobile device compatibility has not been independently verified.
+- Automated tests verify specified scenarios, not every possible vulnerability.
+
+This application is an academic prototype and is not currently production-ready.
+
+## Development Workflow
+
+Before beginning a development task:
+
+```powershell
 git checkout main
-git pull origin main
-Ensure that the working tree is clean before switching branches.
+git pull --ff-only origin main
+git status
+```
 
-Create a separate development branch for each task.
+Development rules:
 
-Implement and verify the assigned functionality locally before committing and pushing.
+- Use separate development branches.
+- Stage only intended files.
+- Review and test functionality before committing.
+- Merge through reviewed pull requests.
+- Never force-push shared branches.
+- Coordinate changes to database schemas and shared interfaces.
+- Never commit environment keys, databases, uploaded documents or virtual environments.
+- Use synthetic documents for security tests.
+- Do not expose personal information or complete session cookie values in evidence.
+- Keep Flask debug mode disabled during ordinary testing.
+- Perform security tests only against authorized local environments.
 
-Submit completed work through a pull request for review and integration.
+See HANDOFF.md for completed milestones, responsibilities and the Week 2 starting point.
 
-Both developers must follow the module filenames, function names, parameters, return types and exceptions defined in the updated Technical Workplan PDF (Secure_Document_Drop_Technical_Workplan.pdf).
-Academic Information
+## Academic Information
+
 - University: NUST
 - School: SEECS
 - Course: CS-353 Information Security
