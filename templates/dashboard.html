@@ -1,0 +1,67 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+    Dashboard | Secure Document Drop
+{% endblock %}
+
+{% block content %}
+
+<section>
+
+    <h1>Welcome, {{ username }}</h1>
+
+    <p class="text-muted">
+        Manage your documents and secure sharing links.
+    </p>
+
+    <div class="card-grid">
+
+        <article class="card">
+
+            <h3>My Documents</h3>
+
+            <p class="text-muted">
+                Document management will be available
+                after the upload module is implemented.
+            </p>
+
+        </article>
+
+        <article class="card">
+
+            <h3>Sharing Links</h3>
+
+            <p class="text-muted">
+                Secure link creation and management
+                will be available in Week 2.
+            </p>
+
+        </article>
+
+        <article class="card">
+
+            <h3>Activity Monitoring</h3>
+
+            <p class="text-muted">
+                Audit logs and security alerts
+                will be available after integration.
+            </p>
+
+        </article>
+
+    </div>
+
+    <div class="card">
+
+        <h2>Your Documents</h2>
+
+        <p class="text-muted">
+            Document uploads are not available yet.
+        </p>
+
+    </div>
+
+</section>
+
+{% endblock %}

@@ -1,9 +1,9 @@
 import os
 import click
-from flask import Flask, render_template
+from flask import Flask, render_template, session, redirect, url_for
 from dotenv import load_dotenv
-from db import close_db, init_db
-
+from db import close_db, init_db, get_db
+from auth import auth_bp, login_required
 # Load environment variables from the .env file
 load_dotenv()
 
@@ -19,12 +19,20 @@ if not secret_key:
 
 # Configure the application
 app.config["SECRET_KEY"] = secret_key
+# Session cookie security configuration
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+# Local development uses HTTP instead of HTTPS
+app.config["SESSION_COOKIE_SECURE"] = False
 
 app.config["DATABASE_PATH"] = os.getenv(
     "DATABASE_PATH", "instance/app.db"
 )
 # Automatically close database connections
 app.teardown_appcontext(close_db)
+# Register authentication routes
+app.register_blueprint(auth_bp)
 
 
 # Register a database initialization command
@@ -36,6 +44,28 @@ def init_db_command():
 @app.route("/")
 def home():
     return render_template("home.html")
+# Protected user dashboard
+@app.route("/dashboard")
+@login_required
+def dashboard():
+
+    db = get_db()
+
+    # Retrieve the authenticated user's information
+    user = db.execute(
+        "SELECT id, username FROM users WHERE id = ?",
+        (session["user_id"],)
+    ).fetchone()
+
+    # Handle sessions belonging to nonexistent users
+    if user is None:
+        session.clear()
+        return redirect(url_for("auth.login"))
+
+    return render_template(
+        "dashboard.html",
+        username=user["username"]
+    )
 
 # Generic HTTP error handlers
 
