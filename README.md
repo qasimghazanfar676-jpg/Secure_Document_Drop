@@ -88,10 +88,62 @@ python -c "import flask, bcrypt, pyotp, qrcode, flask_wtf, flask_limiter, PIL, c
 - Perform security attack tests only against the local application.
 - Use separate Git branches for development tasks.
 
+## Database Initialization
+
+Initialize the local SQLite database:
+
+```powershell
+flask --app app init-db
+```
+
+This creates instance/app.db with four tables:
+
+- users
+- documents
+- links
+- audit_log
+
+Each developer maintains a separate local database using the shared schema.sql file.
+
+Running the initialization command again does not delete existing records.
+
+## Running the Application
+
+Start the Flask development server:
+
+```powershell
+flask --app app run
+```
+
+Open http://127.0.0.1:5000 in your browser.
+
+Press Ctrl+C in the terminal to stop the server.
+
+The development server must only be used for local testing.
+
 ## Development Status
 
-The initial project scaffold is under development.
-Application initialization and execution instructions will be added once the Flask application and database have been implemented.
+### W1-T1: Repository and Scaffold
+
+Completed.
+
+### W1-T2: Flask Application and Database
+
+Implemented and locally tested:
+
+- Flask application configuration
+- Environment-based secret key management
+- Missing secret key startup protection
+- SQLite database schema
+- Foreign key enforcement
+- Database connection reuse and automatic cleanup
+- UTC timestamp helper
+- Client IP helper
+- Repeatable database initialization
+- Basic home route
+
+Authentication, document sharing, encryption integration and the user interface are pending.
+
 
 ## Academic Information
 
