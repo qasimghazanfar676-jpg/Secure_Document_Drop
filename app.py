@@ -1,14 +1,22 @@
 import os
+import io
 import click
+from werkzeug.datastructures import FileStorage
 from flask import (
     Flask, render_template, session,
-    redirect, url_for, request, flash
+    redirect, url_for, request, flash,
+    Response, abort
 )
 from dotenv import load_dotenv
 from db import close_db, init_db, get_db, utcnow_str, client_ip
 from auth import auth_bp, login_required
 from validation import validate_upload, MIME_TYPES
-from crypto_store import save_encrypted, delete_file
+from crypto_store import (
+    save_encrypted,
+    delete_file,
+    load_decrypted,
+    TamperedFileError
+)
 from audit import log_event
 # Load environment variables from the .env file
 load_dotenv()
@@ -194,6 +202,104 @@ def upload():
     flash("Document uploaded securely.", "success")
 
     return redirect(url_for("dashboard"))
+# Retrieve a document only if it belongs to the authenticated user
+def get_owned_document(document_id):
+
+    return get_db().execute(
+        """
+        SELECT *
+        FROM documents
+        WHERE id = ? AND owner_id = ?
+        """,
+        (document_id, session.get("user_id"))
+    ).fetchone()
+
+
+# Protected owner document preview
+@app.route("/document/<int:document_id>/preview")
+@login_required
+def preview_document(document_id):
+
+    document = get_owned_document(document_id)
+
+    if document is None:
+        abort(404)
+
+    mime = document["mime"]
+
+    if mime not in MIME_TYPES.values():
+        abort(500)
+
+    try:
+
+        # Authenticate and decrypt the document in memory
+        data = load_decrypted(document["stored_name"])
+
+        if len(data) != document["size_bytes"]:
+            abort(500)
+
+    except TamperedFileError:
+
+        app.logger.warning(
+            "Stored document failed integrity verification: ID %s",
+            document_id
+        )
+
+        abort(500)
+
+    except (OSError, RuntimeError):
+
+        app.logger.exception("Document preview failed")
+
+        abort(500)
+
+    # Revalidate PDFs before returning them to the browser
+    if mime == "application/pdf":
+
+        file_storage = FileStorage(
+            stream=io.BytesIO(data),
+            filename="preview.pdf",
+            content_type=mime
+        )
+
+        ok, ext_or_error, _ = validate_upload(file_storage)
+
+        if not ok or ext_or_error != "pdf":
+            abort(400)
+
+    # Return the decrypted document directly from memory
+    response = Response(data, mimetype=mime)
+
+    response.headers["Content-Disposition"] = "inline"
+
+    return response
+
+
+# Apply security headers to preview responses
+@app.after_request
+def protect_preview_response(response):
+
+    if request.endpoint == "preview_document":
+
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+
+        if response.status_code == 200:
+           response.headers["Content-Security-Policy"] = (
+                 "sandbox; default-src 'none'; "
+                 "frame-ancestors 'none'; base-uri 'none'"
+        )
+        else:
+            response.headers["Content-Security-Policy"] = (
+                 "default-src 'none'; style-src 'self'; "
+                 "frame-ancestors 'none'; base-uri 'none'; "
+                 "form-action 'self'"
+          )
+
+    return response
 # Generic HTTP error handlers
 
 @app.errorhandler(403)
@@ -234,3 +340,11 @@ def internal_server_error(error):
         heading="Internal Server Error",
         message="Something went wrong. Please try again later."
     ), 500
+@app.errorhandler(400)
+def bad_request(error):
+    return render_template(
+        "error.html",
+        code=400,
+        heading="Invalid Request",
+        message="The requested operation could not be completed."
+    ), 400
