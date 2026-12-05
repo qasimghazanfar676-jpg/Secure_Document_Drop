@@ -74,6 +74,7 @@
                             <th>Size</th>
                             <th>Uploaded (UTC)</th>
                             <th>Status</th>
+                            <th>Actions</th>
                         </tr>
                     </thead>
 
@@ -104,6 +105,15 @@
                                         Encrypted
                                     </span>
                                 </td>
+                                <td>
+    <a href="{{ url_for('preview_document',
+                        document_id=document['id']) }}"
+       class="btn btn-primary"
+       target="_blank"
+       rel="noopener noreferrer">
+        Preview
+    </a>
+</td>
 
                             </tr>
 
