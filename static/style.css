@@ -437,3 +437,71 @@ tr:hover td {
         transition: none;
     }
 }
+/* Secure document upload and document listing */
+
+input[type="file"] {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #e2e8f0;
+    cursor: pointer;
+}
+
+input[type="file"]::file-selector-button {
+    background: #2563eb;
+    color: #ffffff;
+    border: none;
+    border-radius: 6px;
+    padding: 8px 14px;
+    margin-right: 12px;
+    cursor: pointer;
+}
+
+input[type="file"]::file-selector-button:hover {
+    background: #1d4ed8;
+}
+
+.document-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    margin-top: 20px;
+}
+
+.document-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    min-width: 650px;
+}
+
+.document-table th,
+.document-table td {
+    padding: 14px 12px;
+    border-bottom: 1px solid #334155;
+}
+
+.document-table th {
+    color: #94a3b8;
+    font-size: 0.85rem;
+}
+
+.document-table td {
+    overflow-wrap: anywhere;
+}
+
+.document-table tbody tr:hover {
+    background: rgba(148, 163, 184, 0.05);
+}
+
+.encrypted-status {
+    display: inline-block;
+    color: #4ade80;
+    background: rgba(34, 197, 94, 0.12);
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    white-space: nowrap;
+}

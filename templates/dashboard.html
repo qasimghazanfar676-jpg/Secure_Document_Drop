@@ -1,4 +1,3 @@
-
 {% extends "base.html" %}
 
 {% block title %}
@@ -21,10 +20,16 @@
 
             <h3>My Documents</h3>
 
+            <h2>{{ documents | length }}</h2>
+
             <p class="text-muted">
-                Document management will be available
-                after the upload module is implemented.
+                Documents stored securely.
             </p>
+
+            <a href="{{ url_for('upload') }}"
+               class="btn btn-primary">
+                Upload Document
+            </a>
 
         </article>
 
@@ -44,8 +49,8 @@
             <h3>Activity Monitoring</h3>
 
             <p class="text-muted">
-                Audit logs and security alerts
-                will be available after integration.
+                Upload events are recorded securely.
+                Activity monitoring will be available later.
             </p>
 
         </article>
@@ -56,9 +61,72 @@
 
         <h2>Your Documents</h2>
 
-        <p class="text-muted">
-            Document uploads are not available yet.
-        </p>
+        {% if documents %}
+
+            <div class="document-table-wrapper">
+
+                <table class="document-table">
+
+                    <thead>
+                        <tr>
+                            <th>Document Name</th>
+                            <th>Type</th>
+                            <th>Size</th>
+                            <th>Uploaded (UTC)</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for document in documents %}
+
+                            <tr>
+
+                                <td>
+                                    {{ document["original_name"] }}
+                                </td>
+
+                                <td>
+                                    {{ document["mime"].split("/")[-1] | upper }}
+                                </td>
+
+                                <td>
+                                    {{ "%.2f" | format(document["size_bytes"] / 1024) }} KB
+                                </td>
+
+                                <td>
+                                    {{ document["created_at"] }}
+                                </td>
+
+                                <td>
+                                    <span class="encrypted-status">
+                                        Encrypted
+                                    </span>
+                                </td>
+
+                            </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        {% else %}
+
+            <p class="text-muted">
+                You have not uploaded any documents yet.
+            </p>
+
+            <a href="{{ url_for('upload') }}"
+               class="btn btn-primary">
+                Upload Your First Document
+            </a>
+
+        {% endif %}
 
     </div>
 
