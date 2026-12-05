@@ -1,0 +1,14 @@
+# Secret environment variables
+.env
+
+# Virtual environment
+.venv/
+
+# Database and uploaded documents
+instance/
+uploads/
+*.db
+
+# Python cache files
+__pycache__/
+*.pyc
