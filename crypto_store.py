@@ -34,7 +34,8 @@ NONCE_SIZE = 12
 TAG_SIZE = 16
 KEY_SIZE = 32
 
-_STORED_NAME_RE = re.compile(r"^[0-9a-f]{32}\.bin$")
+_STORED_NAME_RE = re.compile(r"[0-9a-f]{32}\.bin")
+_DOC_KEY_RE = re.compile(r"[0-9a-fA-F]{64}")
 _PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_UPLOAD_DIR = _PROJECT_ROOT / "uploads"  # git-ignored, per the contract
 
@@ -48,16 +49,13 @@ class CryptoConfigError(RuntimeError):
 
 
 def _get_key() -> bytes:
-    raw = os.environ.get("DOC_KEY", "").strip()
+    raw = os.environ.get("DOC_KEY")
     if not raw:
         raise CryptoConfigError("DOC_KEY is not set")
-    try:
-        key = bytes.fromhex(raw)
-    except ValueError:
-        raise CryptoConfigError("DOC_KEY must be a hexadecimal string") from None
-    if len(key) != KEY_SIZE:
-        raise CryptoConfigError("DOC_KEY must be 32 bytes (64 hex characters)")
-    return key
+    # Exactly 64 hex characters: no spaces, no prefix, no extra characters.
+    if not _DOC_KEY_RE.fullmatch(raw):
+        raise CryptoConfigError("DOC_KEY must be exactly 64 hexadecimal characters")
+    return bytes.fromhex(raw)
 
 
 def _upload_dir() -> Path:
@@ -70,7 +68,7 @@ def _upload_dir() -> Path:
 
 def _check_name(stored_name) -> None:
     # Strict allow-list: blocks path traversal such as "../../app.py".
-    if not isinstance(stored_name, str) or not _STORED_NAME_RE.match(stored_name):
+    if not isinstance(stored_name, str) or not _STORED_NAME_RE.fullmatch(stored_name):
         raise ValueError("Invalid stored_name")
 
 
@@ -92,11 +90,15 @@ def save_encrypted(data: bytes) -> str:
         nonce = os.urandom(NONCE_SIZE)
         blob = nonce + cipher.encrypt(nonce, bytes(data), stored_name.encode("ascii"))
         try:
-            with open(path, "xb") as f:  # "x" refuses to overwrite an existing file
-                f.write(blob)
+            f = open(path, "xb")  # "x" refuses to touch an existing file
         except FileExistsError:
-            continue  # astronomically unlikely name collision: try another name
-        except Exception:
+            continue  # name collision (astronomically unlikely): try another name
+        # From here on the file exists and was created by THIS call, so it is
+        # the only file that may be removed if writing fails.
+        try:
+            with f:
+                f.write(blob)
+        except BaseException:
             path.unlink(missing_ok=True)
             raise
         return stored_name

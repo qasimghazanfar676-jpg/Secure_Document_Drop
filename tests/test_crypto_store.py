@@ -151,5 +151,79 @@ class CryptoStoreTests(unittest.TestCase):
         self.assertEqual(len(list(self.dir.iterdir())), 1)
 
 
+    # --- stricter validation ---------------------------------------------
+    def test_stored_name_must_fully_match(self):
+        name = save_encrypted(b"x")
+        for bad in (name + "\n", name + " ", " " + name, name + "x", name.upper()):
+            with self.assertRaises(TamperedFileError, msg=repr(bad)):
+                load_decrypted(bad)
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                delete_file(bad)
+        self.assertEqual(load_decrypted(name), b"x")  # the real name still works
+
+    def test_doc_key_must_be_exactly_64_hex_chars(self):
+        bad_keys = [
+            "11" * 31 + "1",             # 63 characters
+            "11" * 32 + "1",             # 65 characters
+            "11 " * 32,                  # spaces (bytes.fromhex would accept these)
+            "0x" + "11" * 31,            # 0x prefix
+            "11" * 32 + "\n",            # trailing newline
+            " " + "11" * 32,             # leading space
+            "g1" * 32,                   # non-hex characters
+        ]
+        for bad in bad_keys:
+            with mock.patch.dict(os.environ, {"DOC_KEY": bad}):
+                with self.assertRaises(CryptoConfigError, msg=repr(bad)):
+                    save_encrypted(b"x")
+
+    def test_uppercase_hex_key_is_accepted(self):
+        with mock.patch.dict(os.environ, {"DOC_KEY": "AB" * 32}):
+            self.assertEqual(load_decrypted(save_encrypted(b"data")), b"data")
+
+    # --- cleanup only touches files this call created ---------------------
+    def test_name_collision_never_touches_existing_file(self):
+        existing = "a" * 32 + ".bin"
+        (self.dir / existing).write_bytes(b"someone else's file")
+        with mock.patch.object(crypto_store.secrets, "token_hex",
+                               side_effect=["a" * 32, "b" * 32]):
+            name = save_encrypted(b"new")
+        self.assertEqual(name, "b" * 32 + ".bin")
+        self.assertEqual((self.dir / existing).read_bytes(), b"someone else's file")
+
+    def test_failed_open_does_not_delete_existing_file(self):
+        existing = "c" * 32 + ".bin"
+        (self.dir / existing).write_bytes(b"precious")
+        with mock.patch.object(crypto_store.secrets, "token_hex", return_value="c" * 32), \
+             mock.patch.object(crypto_store, "open", side_effect=PermissionError, create=True):
+            with self.assertRaises(PermissionError):
+                save_encrypted(b"new")
+        self.assertEqual((self.dir / existing).read_bytes(), b"precious")
+
+    def test_failed_write_removes_only_its_own_file(self):
+        bystander = "d" * 32 + ".bin"
+        (self.dir / bystander).write_bytes(b"keep me")
+        real_open = open
+
+        class FailingFile:
+            def __init__(self, handle):
+                self.handle = handle
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                self.handle.close()
+            def write(self, _):
+                raise OSError("disk full")
+
+        def failing_open(path, mode):
+            return FailingFile(real_open(path, mode))
+
+        with mock.patch.object(crypto_store.secrets, "token_hex", return_value="e" * 32), \
+             mock.patch.object(crypto_store, "open", side_effect=failing_open, create=True):
+            with self.assertRaises(OSError):
+                save_encrypted(b"new")
+        self.assertFalse((self.dir / ("e" * 32 + ".bin")).exists())   # own partial file gone
+        self.assertEqual((self.dir / bystander).read_bytes(), b"keep me")
+
+
 if __name__ == "__main__":
     unittest.main()

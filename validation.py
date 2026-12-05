@@ -12,13 +12,20 @@ read the extension; it is never used as a path.
 
 import io
 import re
+import time
 
 from PIL import Image
+from pypdf import PasswordType, PdfReader, apply_configuration
+from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObject
 
 MAX_SIZE = 5 * 1024 * 1024        # 5 MB agreed project limit
 MAX_PIXELS = 25_000_000           # width * height (about 5000 x 5000)
 MAX_DIMENSION = 10_000            # longest side, in pixels
-MAX_XREF_ENTRIES = 200_000        # bound the PDF structure check
+MAX_PDF_PAGES = 200               # PDF resource limits
+MAX_PDF_OBJECTS = 50_000
+MAX_PDF_DEPTH = 40                # nesting depth of one PDF object
+MAX_PDF_SECONDS = 5.0             # wall-clock budget for the whole PDF check
+MAX_PDF_INFLATED = 16 * 1024 * 1024  # largest decompressed stream (object streams, xref)
 
 ALLOWED_EXTENSIONS = {"png", "jpg", "pdf"}
 MIME_TYPES = {"png": "image/png", "jpg": "image/jpeg", "pdf": "application/pdf"}
@@ -30,9 +37,6 @@ _MAGIC = {
     "jpg": b"\xff\xd8\xff",
     "pdf": b"%PDF-",
 }
-
-# PDF features that run code or hide payloads.
-_PDF_FORBIDDEN = (b"/JavaScript", b"/JS", b"/Launch", b"/EmbeddedFile", b"/RichMedia")
 
 
 def _fail(message):
@@ -80,7 +84,7 @@ def validate_upload(file_storage):
         return _fail("File could not be validated")
 
 
-# images
+# ---------------------------------------------------------------- images ---
 
 def _check_image(data, ext):
     """Return an error string, or None if the image is acceptable."""
@@ -108,97 +112,127 @@ def _check_image(data, ext):
     return None
 
 
-# PDFs
+# ------------------------------------------------------------------ PDFs ---
+#
+# PDFs are parsed with pypdf in strict mode. Every object listed in the
+# cross-reference data is loaded and inspected, including objects stored inside
+# compressed object streams, which a plain byte scan cannot see.
 
 _HEADER_RE = re.compile(rb"%PDF-(1\.[0-7]|2\.0)")
-_STARTXREF_RE = re.compile(rb"startxref\s*(\d+)\s*%%EOF")
-_OBJ_RE = re.compile(rb"\s*(\d+)\s+(\d+)\s+obj\b")
-_SUBSECTION_RE = re.compile(rb"\s*(\d+)\s+(\d+)\s*")
-_ENTRY_RE = re.compile(rb"(\d{10}) (\d{5}) ([nf])[ \r\n]{1,2}")
-_NAME_ESCAPE_RE = re.compile(rb"#([0-9A-Fa-f]{2})")
+
+# Keys that carry scripts, embedded files or external content.
+_PDF_FORBIDDEN_KEYS = frozenset({
+    "/JS", "/JavaScript", "/Launch", "/EF", "/EmbeddedFile", "/EmbeddedFiles",
+    "/RichMedia", "/XFA", "/Rendition",
+})
+# Names that mark an unsafe action or annotation type (for example /S /JavaScript).
+_PDF_FORBIDDEN_NAMES = frozenset({
+    "/JavaScript", "/Launch", "/SubmitForm", "/ImportData", "/GoToR", "/GoToE",
+    "/Rendition", "/Movie", "/Sound", "/Screen", "/RichMedia", "/3D",
+    "/FileAttachment", "/EmbeddedFile",
+})
+_PDF_UNSAFE = "PDF contains scripts, embedded files or other active content that is not allowed"
 
 
 def _check_pdf(data):
-    """Structural PDF check without external libraries. Returns error or None.
-
-    Verifies: header version, %%EOF near the end, startxref -> a real xref
-    table (or xref stream), trailer with /Root and /Size, and that every in-use
-    xref entry points at the matching "N G obj". Also rejects active content.
-    """
+    """Return an error string, or None if the PDF is acceptable."""
     if not _HEADER_RE.match(data):
         return "Invalid PDF header"
+    deadline = time.monotonic() + MAX_PDF_SECONDS
+    try:
+        # Tighter pypdf limits, applied only inside this block (context-local, so
+        # they do not affect any other use of pypdf in the process).
+        with apply_configuration(
+            zlib_maximum_output_length=MAX_PDF_INFLATED,
+            array_based_stream_maximum_output_length=MAX_PDF_INFLATED,
+            maximum_declared_stream_length=MAX_SIZE,
+            stream_decoding_work_maximum_length=4 * MAX_PDF_INFLATED,
+            array_maximum_element_count=10_000,
+            dictionary_maximum_element_count=10_000,
+        ):
+            return _inspect_pdf(data, deadline)
+    except _PdfLimitError as exc:
+        return str(exc)
+    except Exception:
+        # Malformed structure, bad xref, unsupported encryption, parser errors,
+        # recursion or memory errors: anything we cannot parse is rejected.
+        return "Malformed or unreadable PDF"
 
-    tail = data[-1024:]
-    marker = tail.rfind(b"startxref")
-    if marker == -1:
-        return "Malformed PDF: missing startxref"
-    match = _STARTXREF_RE.match(tail, marker)
-    if not match:
-        return "Malformed PDF: missing end-of-file marker"
-    xref_offset = int(match.group(1))
-    if xref_offset <= 0 or xref_offset >= len(data):
-        return "Malformed PDF: invalid xref offset"
 
-    if data[xref_offset:xref_offset + 4] == b"xref":
-        error = _check_xref_table(data, xref_offset)
-    else:
-        error = _check_xref_stream(data, xref_offset)
-    if error:
-        return error
+class _PdfLimitError(Exception):
+    pass
 
-    # Normalise #xx name escapes so "/J#61vaScript" cannot hide from the scan.
-    scan = _NAME_ESCAPE_RE.sub(lambda m: bytes([int(m.group(1), 16)]), data)
-    for token in _PDF_FORBIDDEN:
-        if re.search(re.escape(token) + rb"(?![A-Za-z0-9])", scan):
-            return "PDF contains active or embedded content that is not allowed"
+
+def _inspect_pdf(data, deadline):
+    reader = PdfReader(
+        io.BytesIO(data),
+        strict=True,
+        xref_stream_maximum_entries=MAX_PDF_OBJECTS * 2,
+        xref_rebuild_maximum_entries=MAX_PDF_OBJECTS * 2,
+    )
+
+    if reader.is_encrypted:
+        # Only PDFs that open with an empty password can be inspected.
+        if reader.decrypt("") == PasswordType.NOT_DECRYPTED:
+            return "Password-protected PDFs are not allowed"
+
+    if "/Root" not in reader.trailer:
+        return "Malformed PDF: no document catalog"
+
+    pages = len(reader.pages)
+    if pages < 1:
+        return "PDF has no pages"
+    if pages > MAX_PDF_PAGES:
+        return "PDF has too many pages"
+    for index in range(pages):
+        _ = reader.pages[index]          # forces the page tree to parse
+        _check_deadline(deadline)
+
+    # Every object in the xref data: normal objects and objects inside object streams.
+    refs = set()
+    for generation, entries in reader.xref.items():
+        for number in entries:
+            if number != 0 and generation != 65535:
+                refs.add((number, generation))
+    for number in reader.xref_objStm:
+        refs.add((number, 0))
+    if len(refs) > MAX_PDF_OBJECTS:
+        return "PDF has too many objects"
+
+    for number, generation in sorted(refs):
+        _check_deadline(deadline)
+        obj = reader.get_object(IndirectObject(number, generation, reader))
+        if _is_unsafe(obj, deadline):
+            return _PDF_UNSAFE
+    if _is_unsafe(reader.trailer, deadline):
+        return _PDF_UNSAFE
     return None
 
 
-def _check_xref_table(data, offset):
-    pos = offset + 4
-    entries = {}  # object number -> (offset, generation)
-    while True:
-        sub = _SUBSECTION_RE.match(data, pos)
-        if not sub:
-            break
-        first, count = int(sub.group(1)), int(sub.group(2))
-        pos = sub.end()
-        if len(entries) + count > MAX_XREF_ENTRIES:
-            return "PDF has too many objects"
-        for i in range(count):
-            entry = _ENTRY_RE.match(data, pos)
-            if not entry:
-                return "Malformed PDF: broken xref table"
-            pos = entry.end()
-            if entry.group(3) == b"n":
-                entries[first + i] = (int(entry.group(1)), int(entry.group(2)))
-
-    if not entries:
-        return "Malformed PDF: empty xref table"
-
-    trailer = re.match(rb"\s*trailer\s*<<", data[pos:pos + 40])
-    if not trailer:
-        return "Malformed PDF: missing trailer"
-    trailer_dict = data[pos:pos + 2048]
-    if b"/Root" not in trailer_dict or b"/Size" not in trailer_dict:
-        return "Malformed PDF: trailer is missing /Root or /Size"
-
-    for number, (obj_offset, generation) in entries.items():
-        if obj_offset <= 0 or obj_offset >= len(data):
-            return "Malformed PDF: object offset out of range"
-        head = _OBJ_RE.match(data, obj_offset)
-        if not head or int(head.group(1)) != number or int(head.group(2)) != generation:
-            return "Malformed PDF: xref entry does not match object"
-    return None
+def _check_deadline(deadline):
+    if time.monotonic() > deadline:
+        raise _PdfLimitError("PDF is too complex to check")
 
 
-def _check_xref_stream(data, offset):
-    head = _OBJ_RE.match(data, offset)
-    if not head:
-        return "Malformed PDF: xref offset does not point to an object"
-    body = data[head.end():head.end() + 1024]
-    if b"/XRef" not in body or b"/Root" not in body or b"/Size" not in body:
-        return "Malformed PDF: invalid cross-reference stream"
-    if b"stream" not in data[head.end():head.end() + 4096]:
-        return "Malformed PDF: cross-reference stream has no data"
-    return None
+def _is_unsafe(root, deadline):
+    """Walk one parsed object (not following references) looking for unsafe features."""
+    stack = [(root, 0)]
+    visited = 0
+    while stack:
+        obj, depth = stack.pop()
+        visited += 1
+        if visited % 1000 == 0:
+            _check_deadline(deadline)
+        if depth > MAX_PDF_DEPTH:
+            raise _PdfLimitError("PDF objects are nested too deeply")
+        if isinstance(obj, DictionaryObject):
+            for key, value in dict.items(obj):      # raw values, references not resolved
+                if key in _PDF_FORBIDDEN_KEYS:
+                    return True
+                stack.append((value, depth + 1))
+        elif isinstance(obj, ArrayObject):
+            stack.extend((item, depth + 1) for item in obj)
+        elif isinstance(obj, NameObject):
+            if obj in _PDF_FORBIDDEN_NAMES:
+                return True
+    return False

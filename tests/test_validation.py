@@ -1,10 +1,14 @@
 import io
+import os
 import unittest
+from unittest import mock
 
 from PIL import Image
 from werkzeug.datastructures import FileStorage
 
 import validation
+from pypdf import PdfWriter
+from tests.pdf_samples import make_bomb_pdf, make_objstm_pdf
 from validation import MAX_SIZE, validate_upload
 
 
@@ -190,6 +194,116 @@ class RejectedUploads(unittest.TestCase):
     def test_pdf_launch_and_embedded_file_rejected(self):
         self.rejected("launch.pdf", make_pdf(b"/OpenAction << /S /Launch >> "))
         self.rejected("embed.pdf", make_pdf(b"/Names << /EmbeddedFiles 9 0 R /Type /EmbeddedFile >> "))
+
+
+def pypdf_pdf(pages=1, **encrypt):
+    writer = PdfWriter()
+    for _ in range(pages):
+        writer.add_blank_page(100, 100)
+    if encrypt:
+        writer.encrypt(**encrypt)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+class PdfParserTests(unittest.TestCase):
+    """PDF checks that rely on real parsing (pypdf), including compressed objects."""
+
+    def result(self, data, name="doc.pdf"):
+        return validate_upload(upload(name, data))
+
+    def assertRejected(self, data, contains=None):
+        ok, error, out = self.result(data)
+        self.assertFalse(ok)
+        self.assertIsNone(out)
+        if contains:
+            self.assertIn(contains.lower(), error.lower())
+
+    # --- accepted ---------------------------------------------------------
+    def test_valid_compressed_object_stream_pdf(self):
+        data = make_objstm_pdf()
+        self.assertEqual(self.result(data), (True, "pdf", data))
+
+    def test_valid_pdf_written_by_pypdf(self):
+        data = pypdf_pdf(pages=3)
+        self.assertEqual(self.result(data), (True, "pdf", data))
+
+    def test_empty_password_encrypted_pdf_can_be_inspected(self):
+        data = pypdf_pdf(user_password="", owner_password="owner")
+        self.assertTrue(self.result(data)[0])
+
+    # --- unsafe content hidden in compressed objects ------------------------
+    def test_javascript_inside_compressed_object_stream(self):
+        data = make_objstm_pdf(js=True)
+        # Proves why a byte scan is not enough: the keyword is not in the file.
+        self.assertNotIn(b"JavaScript", data)
+        self.assertRejected(data, "active content")
+
+    def test_launch_action_inside_compressed_object_stream(self):
+        data = make_objstm_pdf(launch=True)
+        self.assertNotIn(b"Launch", data)
+        self.assertRejected(data, "active content")
+
+    def test_embedded_file_inside_compressed_object_stream(self):
+        data = make_objstm_pdf(embedded=True)
+        self.assertNotIn(b"EmbeddedFile", data)
+        self.assertRejected(data, "active content")
+
+    # --- unsafe content in plain objects ------------------------------------
+    def test_embedded_attachment_rejected(self):
+        writer = PdfWriter()
+        writer.add_blank_page(100, 100)
+        writer.add_attachment("secret.txt", b"hello")
+        buf = io.BytesIO()
+        writer.write(buf)
+        self.assertRejected(buf.getvalue(), "active content")
+
+    def test_other_dangerous_actions_rejected(self):
+        for action in (b"/GoToR /F (other.pdf)", b"/SubmitForm /F (http://x)",
+                       b"/ImportData /F (x.fdf)", b"/Launch /F (cmd.exe)"):
+            data = make_pdf(b"/OpenAction << /S " + action + b" >> ")
+            self.assertRejected(data, "active content")
+
+    # --- password protected / malformed ------------------------------------
+    def test_password_protected_pdf_rejected(self):
+        data = pypdf_pdf(user_password="secret", owner_password="owner")
+        self.assertRejected(data, "password")
+
+    def test_garbage_after_header_rejected(self):
+        self.assertRejected(b"%PDF-1.7\n" + os.urandom(300))
+
+    def test_header_with_bad_version_rejected(self):
+        self.assertRejected(make_pdf().replace(b"%PDF-1.4", b"%PDF-9.9", 1))
+
+    # --- resource limits ----------------------------------------------------
+    def test_page_limit(self):
+        self.assertTrue(self.result(pypdf_pdf(pages=validation.MAX_PDF_PAGES))[0])
+        self.assertRejected(pypdf_pdf(pages=validation.MAX_PDF_PAGES + 1), "too many pages")
+
+    def test_object_limit(self):
+        with mock.patch.object(validation, "MAX_PDF_OBJECTS", 2):
+            self.assertRejected(pypdf_pdf(pages=3))
+
+    def test_deeply_nested_objects_rejected(self):
+        for depth in (validation.MAX_PDF_DEPTH + 20, 5000):
+            data = make_pdf(b"/X " + b"[" * depth + b"]" * depth + b" ")
+            self.assertRejected(data)
+
+    def test_decompression_bomb_rejected(self):
+        data = make_bomb_pdf(validation.MAX_PDF_INFLATED + 8 * 1024 * 1024)
+        self.assertLess(len(data), 200 * 1024)         # tiny upload...
+        self.assertRejected(data)                       # ...refused, not inflated
+
+    def test_time_budget(self):
+        with mock.patch.object(validation, "MAX_PDF_SECONDS", -1):
+            self.assertRejected(make_objstm_pdf(), "too complex")
+
+    def test_pdf_limits_do_not_change_pypdf_globals(self):
+        from pypdf import get_configuration
+        before = get_configuration().zlib_maximum_output_length
+        self.result(make_objstm_pdf())
+        self.assertEqual(get_configuration().zlib_maximum_output_length, before)
 
 
 if __name__ == "__main__":
