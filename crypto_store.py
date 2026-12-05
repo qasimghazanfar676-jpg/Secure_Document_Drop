@@ -3,15 +3,15 @@
 Public interface (agreed contract):
     save_encrypted(data: bytes) -> str       returns the random stored_name
     load_decrypted(stored_name: str) -> bytes
-    delete_file(stored_name: str) -> bool
-    TamperedFileError                         raised when a file fails authentication
+    delete_file(stored_name: str) -> None
+    TamperedFileError                         raised if a file was changed or is missing
 
 Design:
     * ChaCha20-Poly1305 (authenticated encryption) with a 256-bit key from DOC_KEY.
     * A fresh random 96-bit nonce is generated for every file.
     * The stored filename is used as Associated Authenticated Data (AAD), so an
       encrypted file copied or renamed to another stored_name fails to decrypt.
-    * Files are stored under random names (32 hex chars + ".bin"). The user's
+    * Files are written to uploads/ under random names (32 hex chars + ".bin"). The user's
       original filename is never used on disk.
     * Plaintext is only ever held in memory.
 
@@ -36,10 +36,11 @@ KEY_SIZE = 32
 
 _STORED_NAME_RE = re.compile(r"^[0-9a-f]{32}\.bin$")
 _PROJECT_ROOT = Path(__file__).resolve().parent
+DEFAULT_UPLOAD_DIR = _PROJECT_ROOT / "uploads"  # git-ignored, per the contract
 
 
 class TamperedFileError(Exception):
-    """The stored file is corrupt, truncated, swapped or was encrypted with another key."""
+    """The stored file was changed, truncated, swapped, is missing, or the name is invalid."""
 
 
 class CryptoConfigError(RuntimeError):
@@ -62,15 +63,19 @@ def _get_key() -> bytes:
 def _upload_dir() -> Path:
     # Read at call time so tests can point this at a temporary folder.
     configured = os.environ.get("UPLOAD_DIR")
-    folder = Path(configured) if configured else _PROJECT_ROOT / "instance" / "uploads"
+    folder = Path(configured) if configured else DEFAULT_UPLOAD_DIR
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 
 
-def _path_for(stored_name: str) -> Path:
+def _check_name(stored_name) -> None:
     # Strict allow-list: blocks path traversal such as "../../app.py".
     if not isinstance(stored_name, str) or not _STORED_NAME_RE.match(stored_name):
         raise ValueError("Invalid stored_name")
+
+
+def _path_for(stored_name: str) -> Path:
+    _check_name(stored_name)
     return _upload_dir() / stored_name
 
 
@@ -101,12 +106,18 @@ def load_decrypted(stored_name: str) -> bytes:
     """Read, authenticate and decrypt a stored file. Plaintext stays in memory.
 
     Raises:
-        ValueError: stored_name has an invalid format.
-        FileNotFoundError: no such file.
-        TamperedFileError: authentication failed.
+        TamperedFileError: file changed, swapped, truncated, missing, or the
+            stored_name is not a valid random name. One exception, so callers
+            can show a single generic error.
     """
-    path = _path_for(stored_name)
-    blob = path.read_bytes()
+    try:
+        path = _path_for(stored_name)
+    except ValueError:
+        raise TamperedFileError("Invalid stored file name") from None
+    try:
+        blob = path.read_bytes()
+    except FileNotFoundError:
+        raise TamperedFileError("Stored file is missing") from None
     if len(blob) < NONCE_SIZE + TAG_SIZE:
         raise TamperedFileError("Encrypted file is too short")
     nonce, ciphertext = blob[:NONCE_SIZE], blob[NONCE_SIZE:]
@@ -120,11 +131,10 @@ def load_decrypted(stored_name: str) -> bytes:
         ) from None
 
 
-def delete_file(stored_name: str) -> bool:
-    """Delete a stored file. Returns True if it existed, False if it was already gone."""
-    path = _path_for(stored_name)
-    try:
-        path.unlink()
-        return True
-    except FileNotFoundError:
-        return False
+def delete_file(stored_name: str) -> None:
+    """Delete a stored file. Deleting a file that is already gone is not an error.
+
+    Raises:
+        ValueError: stored_name is not a valid random name (never deletes outside uploads/).
+    """
+    _path_for(stored_name).unlink(missing_ok=True)

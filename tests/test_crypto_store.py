@@ -107,19 +107,31 @@ class CryptoStoreTests(unittest.TestCase):
         with self.assertRaises(TamperedFileError):
             load_decrypted(other)
 
-    def test_delete_file(self):
+    def test_delete_file_returns_none(self):
         name = save_encrypted(b"bye")
-        self.assertTrue(delete_file(name))
+        self.assertIsNone(delete_file(name))
         self.assertFalse((self.dir / name).exists())
-        self.assertFalse(delete_file(name))  # already gone
-        with self.assertRaises(FileNotFoundError):
+        self.assertIsNone(delete_file(name))  # already gone: not an error
+
+    def test_missing_file_raises_tampered(self):
+        name = save_encrypted(b"bye")
+        delete_file(name)
+        with self.assertRaises(TamperedFileError):
             load_decrypted(name)
+        with self.assertRaises(TamperedFileError):
+            load_decrypted("f" * 32 + ".bin")  # never existed
+
+    def test_default_upload_dir_is_uploads_folder(self):
+        self.assertEqual(crypto_store.DEFAULT_UPLOAD_DIR.name, "uploads")
+        self.assertEqual(
+            crypto_store.DEFAULT_UPLOAD_DIR.parent, Path(crypto_store.__file__).resolve().parent
+        )
 
     def test_path_traversal_stored_names_rejected(self):
         bad = ["../../app.py", "..\\..\\app.py", "abc.bin", "a" * 32, "A" * 32 + ".bin",
                "a" * 32 + ".bin/../x", "", "/etc/passwd"]
         for name in bad:
-            with self.assertRaises(ValueError, msg=name):
+            with self.assertRaises(TamperedFileError, msg=name):
                 load_decrypted(name)
             with self.assertRaises(ValueError, msg=name):
                 delete_file(name)
