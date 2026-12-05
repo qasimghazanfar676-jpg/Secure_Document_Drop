@@ -1,0 +1,67 @@
+(.venv) PS C:\Users\User\Desktop\IS_PROJECT\Secure_Document_Drop> python -m unittest tests.test_crypto_store tests.test_validation tests.test_interfaces -v
+test_bad_key_configuration (tests.test_crypto_store.CryptoStoreTests.test_bad_key_configuration) ... ok
+test_default_upload_dir_is_uploads_folder (tests.test_crypto_store.CryptoStoreTests.test_default_upload_dir_is_uploads_folder) ... ok
+test_delete_file_returns_none (tests.test_crypto_store.CryptoStoreTests.test_delete_file_returns_none) ... ok
+test_file_on_disk_is_encrypted (tests.test_crypto_store.CryptoStoreTests.test_file_on_disk_is_encrypted) ... ok
+test_file_swap_rejected_by_aad (tests.test_crypto_store.CryptoStoreTests.test_file_swap_rejected_by_aad) ... ok
+test_missing_file_raises_tampered (tests.test_crypto_store.CryptoStoreTests.test_missing_file_raises_tampered) ... ok
+test_nonce_and_name_uniqueness (tests.test_crypto_store.CryptoStoreTests.test_nonce_and_name_uniqueness) ... ok
+test_nothing_written_outside_upload_dir (tests.test_crypto_store.CryptoStoreTests.test_nothing_written_outside_upload_dir) ... ok
+test_path_traversal_stored_names_rejected (tests.test_crypto_store.CryptoStoreTests.test_path_traversal_stored_names_rejected) ... ok
+test_random_stored_name_format (tests.test_crypto_store.CryptoStoreTests.test_random_stored_name_format) ... ok
+test_renamed_file_rejected_by_aad (tests.test_crypto_store.CryptoStoreTests.test_renamed_file_rejected_by_aad) ... ok
+test_roundtrip (tests.test_crypto_store.CryptoStoreTests.test_roundtrip) ... ok
+test_roundtrip_empty_and_large (tests.test_crypto_store.CryptoStoreTests.test_roundtrip_empty_and_large) ... ok
+test_save_requires_bytes (tests.test_crypto_store.CryptoStoreTests.test_save_requires_bytes) ... ok
+test_tampered_ciphertext_rejected (tests.test_crypto_store.CryptoStoreTests.test_tampered_ciphertext_rejected) ... ok
+test_tampered_nonce_rejected (tests.test_crypto_store.CryptoStoreTests.test_tampered_nonce_rejected) ... ok
+test_truncated_ciphertext_rejected (tests.test_crypto_store.CryptoStoreTests.test_truncated_ciphertext_rejected) ... ok
+test_wrong_key_rejected (tests.test_crypto_store.CryptoStoreTests.test_wrong_key_rejected) ... ok
+test_corrupted_png (tests.test_validation.RejectedUploads.test_corrupted_png) ... ok
+test_disallowed_extensions (tests.test_validation.RejectedUploads.test_disallowed_extensions) ... ok
+test_empty_file (tests.test_validation.RejectedUploads.test_empty_file) ... ok
+test_fake_exe_named_jpg (tests.test_validation.RejectedUploads.test_fake_exe_named_jpg) ... ok
+test_image_dimension_limit (tests.test_validation.RejectedUploads.test_image_dimension_limit) ... ok
+test_image_pixel_limit (tests.test_validation.RejectedUploads.test_image_pixel_limit) ... ok
+test_magic_bytes_only_png (tests.test_validation.RejectedUploads.test_magic_bytes_only_png) ... ok
+test_max_size_constant_is_5mb (tests.test_validation.RejectedUploads.test_max_size_constant_is_5mb) ... ok
+test_no_file_object (tests.test_validation.RejectedUploads.test_no_file_object) ... ok
+test_no_filename (tests.test_validation.RejectedUploads.test_no_filename) ... ok
+test_oversized_file (tests.test_validation.RejectedUploads.test_oversized_file) ... ok
+test_oversized_png (tests.test_validation.RejectedUploads.test_oversized_png) ... ok
+test_path_traversal_names (tests.test_validation.RejectedUploads.test_path_traversal_names) ... ok
+test_pdf_bad_startxref_offset (tests.test_validation.RejectedUploads.test_pdf_bad_startxref_offset) ... ok
+test_pdf_content_named_png (tests.test_validation.RejectedUploads.test_pdf_content_named_png) ... ok
+test_pdf_header_only (tests.test_validation.RejectedUploads.test_pdf_header_only) ... ok
+test_pdf_javascript_rejected (tests.test_validation.RejectedUploads.test_pdf_javascript_rejected) ... ok
+test_pdf_launch_and_embedded_file_rejected (tests.test_validation.RejectedUploads.test_pdf_launch_and_embedded_file_rejected) ... ok
+test_pdf_missing_eof (tests.test_validation.RejectedUploads.test_pdf_missing_eof) ... ok
+test_pdf_missing_trailer_root (tests.test_validation.RejectedUploads.test_pdf_missing_trailer_root) ... ok
+test_pdf_obfuscated_javascript_rejected (tests.test_validation.RejectedUploads.test_pdf_obfuscated_javascript_rejected) ... ok
+test_pdf_truncated (tests.test_validation.RejectedUploads.test_pdf_truncated) ... ok
+test_pdf_xref_entry_points_to_wrong_object (tests.test_validation.RejectedUploads.test_pdf_xref_entry_points_to_wrong_object) ... ok
+test_png_content_named_jpg (tests.test_validation.RejectedUploads.test_png_content_named_jpg) ... ok
+test_script_named_pdf (tests.test_validation.RejectedUploads.test_script_named_pdf) ... ok
+test_truncated_jpg (tests.test_validation.RejectedUploads.test_truncated_jpg) ... ok
+test_truncated_png (tests.test_validation.RejectedUploads.test_truncated_png) ... ok
+test_jpeg_extension_normalised_to_jpg (tests.test_validation.ValidUploads.test_jpeg_extension_normalised_to_jpg) ... ok
+test_uppercase_extension (tests.test_validation.ValidUploads.test_uppercase_extension) ... ok
+test_valid_handbuilt_pdf (tests.test_validation.ValidUploads.test_valid_handbuilt_pdf) ... ok
+test_valid_jpg (tests.test_validation.ValidUploads.test_valid_jpg) ... ok
+test_valid_png (tests.test_validation.ValidUploads.test_valid_png) ... ok
+test_valid_real_world_pdf (tests.test_validation.ValidUploads.test_valid_real_world_pdf) ... ok
+test_all_contract_actions_accepted (tests.test_interfaces.AuditAndLimiterTests.test_all_contract_actions_accepted) ... ok
+test_failed_event_runs_alert_check (tests.test_interfaces.AuditAndLimiterTests.test_failed_event_runs_alert_check) ... ok
+test_limiter_initialises (tests.test_interfaces.AuditAndLimiterTests.test_limiter_initialises) ... ok
+test_log_event_writes_row_with_utc_time (tests.test_interfaces.AuditAndLimiterTests.test_log_event_writes_row_with_utc_time) ... ok
+test_unknown_action_rejected (tests.test_interfaces.AuditAndLimiterTests.test_unknown_action_rejected) ... ok
+test_audit (tests.test_interfaces.SignatureTests.test_audit) ... ok
+test_crypto_store (tests.test_interfaces.SignatureTests.test_crypto_store) ... ok
+test_ratelimit (tests.test_interfaces.SignatureTests.test_ratelimit) ... ok
+test_validation (tests.test_interfaces.SignatureTests.test_validation) ... ok
+test_watermark (tests.test_interfaces.SignatureTests.test_watermark) ... ok
+
+----------------------------------------------------------------------
+Ran 61 tests in 1.975s
+
+OK
