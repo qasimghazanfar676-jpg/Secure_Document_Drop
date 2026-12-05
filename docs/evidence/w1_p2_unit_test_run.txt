@@ -1,0 +1,8 @@
+(.venv) PS C:\Users\User\Desktop\IS_PROJECT\Secure_Document_Drop> python -m unittest discover -s tests
+..................................Object 4 0 found
+...................................CAUTION: startxref found while searching for %%EOF. The file might be truncated and some data might not be read.
+...............
+----------------------------------------------------------------------
+Ran 84 tests in 2.184s
+
+OK
