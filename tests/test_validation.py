@@ -1,0 +1,196 @@
+import io
+import unittest
+
+from PIL import Image
+from werkzeug.datastructures import FileStorage
+
+import validation
+from validation import MAX_SIZE, validate_upload
+
+
+def upload(name, data):
+    return FileStorage(stream=io.BytesIO(data), filename=name)
+
+
+def png_bytes(size=(40, 30), mode="RGB", color="red"):
+    buf = io.BytesIO()
+    Image.new(mode, size, color).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def jpg_bytes(size=(40, 30)):
+    buf = io.BytesIO()
+    Image.new("RGB", size, "blue").save(buf, "JPEG")
+    return buf.getvalue()
+
+
+def make_pdf(catalog_extra=b""):
+    """Build a small valid PDF with a correct xref table."""
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R " + catalog_extra + b">>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + body + b"\nendobj\n"
+    xref_pos = len(out)
+    out += b"xref\n0 %d\n" % (len(objects) + 1)
+    out += b"0000000000 65535 f \n"
+    for off in offsets:
+        out += b"%010d 00000 n \n" % off
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\n" % (len(objects) + 1)
+    out += b"startxref\n%d\n%%%%EOF\n" % xref_pos
+    return bytes(out)
+
+
+def pillow_pdf():
+    """A real PDF written by an independent generator (Pillow)."""
+    buf = io.BytesIO()
+    Image.new("RGB", (60, 60), "white").save(buf, "PDF")
+    return buf.getvalue()
+
+
+class ValidUploads(unittest.TestCase):
+    def test_valid_png(self):
+        data = png_bytes()
+        self.assertEqual(validate_upload(upload("scan.png", data)), (True, "png", data))
+
+    def test_valid_jpg(self):
+        data = jpg_bytes()
+        self.assertEqual(validate_upload(upload("photo.jpg", data)), (True, "jpg", data))
+
+    def test_jpeg_extension_normalised_to_jpg(self):
+        ok, ext, _ = validate_upload(upload("photo.jpeg", jpg_bytes()))
+        self.assertTrue(ok)
+        self.assertEqual(ext, "jpg")
+
+    def test_uppercase_extension(self):
+        ok, ext, _ = validate_upload(upload("SCAN.PNG", png_bytes()))
+        self.assertTrue(ok)
+        self.assertEqual(ext, "png")
+
+    def test_valid_handbuilt_pdf(self):
+        data = make_pdf()
+        self.assertEqual(validate_upload(upload("doc.pdf", data)), (True, "pdf", data))
+
+    def test_valid_real_world_pdf(self):
+        data = pillow_pdf()
+        self.assertEqual(validate_upload(upload("real.pdf", data)), (True, "pdf", data))
+
+
+class RejectedUploads(unittest.TestCase):
+    def rejected(self, name, data):
+        ok, error, out = validate_upload(upload(name, data))
+        self.assertFalse(ok, f"{name} should be rejected")
+        self.assertIsInstance(error, str)
+        self.assertIsNone(out)
+        return error
+
+    def test_max_size_constant_is_5mb(self):
+        self.assertEqual(MAX_SIZE, 5 * 1024 * 1024)
+
+    def test_oversized_file(self):
+        self.rejected("big.pdf", b"%PDF-1.4\n" + b"0" * MAX_SIZE)
+
+    def test_oversized_png(self):
+        self.rejected("big.png", png_bytes() + b"\x00" * MAX_SIZE)
+
+    def test_empty_file(self):
+        self.rejected("empty.png", b"")
+
+    def test_no_filename(self):
+        self.rejected("", png_bytes())
+
+    def test_no_file_object(self):
+        ok, error, data = validate_upload(None)
+        self.assertEqual((ok, data), (False, None))
+
+    def test_fake_exe_named_jpg(self):
+        self.rejected("evil.jpg", b"MZ\x90\x00 fake program")
+
+    def test_path_traversal_names(self):
+        self.rejected("../../app.py", b"print('hacked')")
+        self.rejected("..\\..\\evil.png", png_bytes())
+        self.rejected("../../x.png", png_bytes())
+
+    def test_disallowed_extensions(self):
+        for name in ("run.exe", "page.html", "shell.php", "noext", "archive.zip"):
+            self.rejected(name, png_bytes())
+
+    def test_script_named_pdf(self):
+        self.rejected("note.pdf", b"<script>alert(1)</script>")
+
+    def test_png_content_named_jpg(self):
+        self.rejected("mismatch.jpg", png_bytes())
+
+    def test_pdf_content_named_png(self):
+        self.rejected("mismatch.png", make_pdf())
+
+    def test_magic_bytes_only_png(self):
+        self.rejected("fake.png", b"\x89PNG\r\n\x1a\n" + b"junk" * 50)
+
+    def test_corrupted_png(self):
+        data = bytearray(png_bytes((100, 100)))
+        data[len(data) // 2] ^= 0xFF
+        self.rejected("bad.png", bytes(data))
+
+    def test_truncated_png(self):
+        data = png_bytes((100, 100))
+        self.rejected("cut.png", data[: len(data) // 2])
+
+    def test_truncated_jpg(self):
+        data = jpg_bytes((200, 200))
+        self.rejected("cut.jpg", data[: len(data) // 2])
+
+    def test_image_pixel_limit(self):
+        # 1-bit 6000 x 6000 = 36 MP: tiny file, huge memory if decoded.
+        data = png_bytes((6000, 6000), mode="1", color=0)
+        self.assertLess(len(data), MAX_SIZE)
+        self.assertIn("pixel", self.rejected("bomb.png", data).lower())
+
+    def test_image_dimension_limit(self):
+        data = png_bytes((10_001, 1), mode="1", color=0)
+        self.assertIn("dimension", self.rejected("wide.png", data).lower())
+
+    def test_pdf_header_only(self):
+        self.rejected("fake.pdf", b"%PDF-1.4\nthis is not a pdf")
+
+    def test_pdf_truncated(self):
+        data = make_pdf()
+        self.rejected("cut.pdf", data[: len(data) - 40])
+
+    def test_pdf_missing_eof(self):
+        data = make_pdf().replace(b"%%EOF", b"")
+        self.rejected("noeof.pdf", data)
+
+    def test_pdf_bad_startxref_offset(self):
+        data = make_pdf()
+        pos = data.rindex(b"startxref\n") + len(b"startxref\n")
+        broken = data[:pos] + b"7" + data[pos + 1:]
+        self.rejected("badxref.pdf", broken)
+
+    def test_pdf_xref_entry_points_to_wrong_object(self):
+        data = make_pdf()
+        broken = data.replace(b"2 0 obj", b"9 0 obj", 1)
+        self.rejected("wrongobj.pdf", broken)
+
+    def test_pdf_missing_trailer_root(self):
+        data = make_pdf().replace(b"/Root 1 0 R", b"/Rxxt 1 0 R")
+        self.rejected("noroot.pdf", data)
+
+    def test_pdf_javascript_rejected(self):
+        self.rejected("js.pdf", make_pdf(b"/OpenAction << /S /JavaScript /JS (app.alert(1)) >> "))
+
+    def test_pdf_obfuscated_javascript_rejected(self):
+        self.rejected("js2.pdf", make_pdf(b"/AA << /S /J#61vaScript >> "))
+
+    def test_pdf_launch_and_embedded_file_rejected(self):
+        self.rejected("launch.pdf", make_pdf(b"/OpenAction << /S /Launch >> "))
+        self.rejected("embed.pdf", make_pdf(b"/Names << /EmbeddedFiles 9 0 R /Type /EmbeddedFile >> "))
+
+
+if __name__ == "__main__":
+    unittest.main()
