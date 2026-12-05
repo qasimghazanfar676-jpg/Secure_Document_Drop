@@ -1,0 +1,74 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+    Login | Secure Document Drop
+{% endblock %}
+
+{% block content %}
+
+<section class="form-container">
+
+    <div class="card">
+
+        <h1>Login</h1>
+
+        <p class="text-muted">
+            Sign in to your Secure Document Drop account.
+        </p>
+
+        <form method="POST"
+              action="{{ url_for('auth.login') }}">
+
+            {% include '_csrf.html' %}
+
+            <div class="form-group">
+
+                <label for="username">Username</label>
+
+                <input
+                    type="text"
+                    id="username"
+                    name="username"
+                    maxlength="30"
+                    autocomplete="username"
+                    placeholder="Enter your username"
+                    required
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="password">Password</label>
+
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    maxlength="72"
+                    autocomplete="current-password"
+                    placeholder="Enter your password"
+                    required
+                >
+
+            </div>
+
+            <button type="submit" class="full-width">
+                Login
+            </button>
+
+        </form>
+
+        <p class="text-center text-muted">
+            Don't have an account?
+            <a href="{{ url_for('auth.register') }}">
+                Register
+            </a>
+        </p>
+
+    </div>
+
+</section>
+
+{% endblock %}
