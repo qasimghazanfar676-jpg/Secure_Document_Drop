@@ -80,7 +80,7 @@ def validate_upload(file_storage):
         return _fail("File could not be validated")
 
 
-# ---------------------------------------------------------------- images ---
+# images 
 
 def _check_image(data, ext):
     """Return an error string, or None if the image is acceptable."""
@@ -108,7 +108,7 @@ def _check_image(data, ext):
     return None
 
 
-# ------------------------------------------------------------------ PDFs ---
+# PDFs 
 
 _HEADER_RE = re.compile(rb"%PDF-(1\.[0-7]|2\.0)")
 _STARTXREF_RE = re.compile(rb"startxref\s*(\d+)\s*%%EOF")
