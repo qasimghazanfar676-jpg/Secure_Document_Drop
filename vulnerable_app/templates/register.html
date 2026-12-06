@@ -1,0 +1,103 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+    Register | Secure Document Drop
+{% endblock %}
+
+{% block content %}
+
+<section class="form-container">
+
+    <div class="card">
+
+        <h1>Create Account</h1>
+
+        <p class="text-muted">
+            Register to access Secure Document Drop.
+        </p>
+
+        <form method="POST"
+              action="{{ url_for('auth.register') }}">
+
+            {% include '_csrf.html' %}
+
+            <div class="form-group">
+
+                <label for="username">Username</label>
+
+                <input
+                    type="text"
+                    id="username"
+                    name="username"
+                    minlength="3"
+                    maxlength="30"
+                    pattern="[A-Za-z0-9_]{3,30}"
+                    autocomplete="username"
+                    placeholder="Enter your username"
+                    required
+                >
+
+                <p class="text-muted">
+                    Use 3 to 30 letters, digits or underscores.
+                </p>
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="password">Password</label>
+
+                <input
+                    type="password"
+                    id="password"
+                    name="password"
+                    minlength="10"
+                    maxlength="72"
+                    autocomplete="new-password"
+                    placeholder="Enter your password"
+                    required
+                >
+
+                <p class="text-muted">
+                    Password must contain at least 10 characters
+                    and must not exceed 72 UTF-8 bytes.
+                </p>
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="confirm_password">
+                    Confirm Password
+                </label>
+
+                <input
+                    type="password"
+                    id="confirm_password"
+                    name="confirm_password"
+                    minlength="10"
+                    maxlength="72"
+                    autocomplete="new-password"
+                    placeholder="Confirm your password"
+                    required
+                >
+
+            </div>
+
+            <button type="submit" class="full-width">
+                Create Account
+            </button>
+
+        </form>
+
+        <p class="text-center text-muted">
+            Already have an account?
+            <a href="/login">Login</a>
+        </p>
+
+    </div>
+
+</section>
+
+{% endblock %}

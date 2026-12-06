@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}
+    Dashboard | Secure Document Drop
+{% endblock %}
+
+{% block content %}
+
+<section>
+
+    <h1>Welcome, {{ username }}</h1>
+
+    <p class="text-muted">
+        Manage your documents and secure sharing links.
+    </p>
+
+    <div class="card-grid">
+
+        <article class="card">
+
+            <h3>My Documents</h3>
+
+            <h2>{{ documents | length }}</h2>
+
+            <p class="text-muted">
+                Documents stored securely.
+            </p>
+
+            <a href="{{ url_for('upload') }}"
+               class="btn btn-primary">
+                Upload Document
+            </a>
+
+        </article>
+
+        <article class="card">
+
+            <h3>Sharing Links</h3>
+
+            <p class="text-muted">
+                Secure link creation and management
+                will be available in Week 2.
+            </p>
+
+        </article>
+
+        <article class="card">
+
+            <h3>Activity Monitoring</h3>
+
+            <p class="text-muted">
+                Upload events are recorded securely.
+                Activity monitoring will be available later.
+            </p>
+
+        </article>
+
+    </div>
+
+    <div class="card">
+
+        <h2>Your Documents</h2>
+
+        {% if documents %}
+
+            <div class="document-table-wrapper">
+
+                <table class="document-table">
+
+                    <thead>
+                        <tr>
+                            <th>Document Name</th>
+                            <th>Type</th>
+                            <th>Size</th>
+                            <th>Uploaded (UTC)</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        {% for document in documents %}
+
+                            <tr>
+
+                                <td>
+                                    {{ document["original_name"] }}
+                                </td>
+
+                                <td>
+                                    {{ document["mime"].split("/")[-1] | upper }}
+                                </td>
+
+                                <td>
+                                    {{ "%.2f" | format(document["size_bytes"] / 1024) }} KB
+                                </td>
+
+                                <td>
+                                    {{ document["created_at"] }}
+                                </td>
+
+                                <td>
+                                    <span class="encrypted-status">
+                                        Encrypted
+                                    </span>
+                                </td>
+                                <td>
+    <a href="{{ url_for('preview_document',
+                        document_id=document['id']) }}"
+       class="btn btn-primary"
+       target="_blank"
+       rel="noopener noreferrer">
+        Preview
+    </a>
+</td>
+
+                            </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        {% else %}
+
+            <p class="text-muted">
+                You have not uploaded any documents yet.
+            </p>
+
+            <a href="{{ url_for('upload') }}"
+               class="btn btn-primary">
+                Upload Your First Document
+            </a>
+
+        {% endif %}
+
+    </div>
+
+</section>
+
+{% endblock %}
