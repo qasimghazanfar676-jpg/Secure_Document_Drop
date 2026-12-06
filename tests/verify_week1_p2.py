@@ -3,6 +3,7 @@
 Run from the project root:
 
     python tests\\verify_week1_p2.py
+    python tests\\verify_week1_p2.py --report docs\\evidence\\week1_p2_verification_rev2.md --confirm
 
 It builds a throw-away environment (its own SECRET_KEY, DOC_KEY, SQLite database,
 upload folder and temp folder), drives the real Flask application with the test
@@ -10,28 +11,38 @@ client and checks the Week 1 requirements from the Technical Workplan:
 
   * random encrypted filenames          * owner isolation
   * tamper handling                     * no plaintext files on disk
-  * no secrets in Git                   * rejected malicious uploads
+  * rejected malicious uploads          * escaped output of hostile filenames
+  * sensitive files and known local keys not in Git (a targeted check, see the report)
 
-Results are printed and written to docs/evidence/week1_p2_verification.md.
-Your real .env, database and uploads/ folder are never touched or printed.
-Exit code 0 = every check passed.
+Options:
+  --report PATH   where to write the Markdown report. Default: a new file in the system
+                  temp folder, so a re-run never overwrites evidence you already submitted.
+  --confirm       add the written confirmation to the report. It is added only when every
+                  check passed and none was skipped; otherwise the report says it was withheld.
+
+Outcome: COMPLETE (exit code 0) only if every check ran and passed. A failed OR skipped
+check gives a non-zero exit code, because a check that did not run proves nothing.
+Your real .env, database and uploads/ folder are never touched, and keys are never printed.
 """
 
+import argparse
 import gc
 import io
 import os
 import re
-import time
 import secrets
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+
+REAL_TEMP = tempfile.gettempdir()  # remembered before we redirect tempfile below
 
 # ---------------------------------------------------------------- sandbox ---
 WORK = Path(tempfile.mkdtemp(prefix="sdd_p2_verify_"))
@@ -57,7 +68,7 @@ app = app_module.app
 app.config["TESTING"] = False  # exercise the real error handlers
 app.config["PROPAGATE_EXCEPTIONS"] = False
 
-RESULTS = []  # (area, check, ok, detail)
+RESULTS = []  # (area, check, ok, detail)   ok: True / False / None (skipped)
 
 
 def check(area, name, ok, detail=""):
@@ -161,12 +172,136 @@ def open_temp_handles():
     return found
 
 
+def sample_windows(plain):
+    """First 48 bytes, last 48 bytes and up to 200 evenly spaced 32-byte windows of a file."""
+    parts = [plain[:48], plain[-48:]]
+    if len(plain) > 96:
+        step = max(1, (len(plain) - 32) // 200)
+        parts += [plain[i:i + 32] for i in range(0, len(plain) - 32, step)][:200]
+    return parts
+
+
+# ----------------------------------------------------------------- git ------
 def git(*args):
+    """Run git. Returns (returncode, stdout, stderr); returncode is None if git cannot be started."""
     try:
-        out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=60)
-        return out.returncode, out.stdout.strip()
+        out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True,
+                             encoding="utf-8", errors="replace", timeout=120)
+        return out.returncode, out.stdout.strip(), out.stderr.strip()
     except (OSError, subprocess.SubprocessError):
-        return None, ""
+        return None, "", ""
+
+
+def git_lines(*args):
+    """Return (lines, None) on success or (None, error text). A failed command is never an empty result."""
+    rc, out, err = git(*args)
+    if rc != 0:
+        return None, f"`git {' '.join(args[:3])}` failed (exit {rc})"
+    return out.splitlines(), None
+
+
+SENSITIVE = re.compile(r"(^|/)\.env$|\.db$|(^|/)uploads/|(^|/)instance/|(^|/)\.venv/|__pycache__|\.pyc$")
+
+
+def git_checks():
+    rc, out, _ = git("rev-parse", "--is-inside-work-tree")
+    if rc is None:
+        for n in ("sensitive files are not tracked", "no sensitive file was ever added in any commit",
+                  ".gitignore covers sensitive paths", "known local key values not in any commit",
+                  "no 64-hex key literal in tracked text files"):
+            skip("git", n, "git is not installed or cannot be started")
+        return
+    if rc != 0 or out != "true":
+        for n in ("sensitive files are not tracked", "no sensitive file was ever added in any commit",
+                  ".gitignore covers sensitive paths", "known local key values not in any commit",
+                  "no 64-hex key literal in tracked text files"):
+            skip("git", n, "this folder is not a Git repository")
+        return
+
+    tracked, err = git_lines("ls-files")
+    if tracked is None:
+        check("git", "sensitive files are not tracked", False, err)
+    else:
+        bad = [f for f in tracked if SENSITIVE.search(f)]
+        check("git", "sensitive files are not tracked (.env, *.db, uploads/, instance/, .venv/, caches)",
+              not bad, ", ".join(bad) if bad else f"{len(tracked)} tracked files examined")
+
+    shallow_rc, shallow, _ = git("rev-parse", "--is-shallow-repository")
+    if shallow_rc == 0 and shallow == "true":
+        skip("git", "no sensitive file was ever added in any commit", "shallow clone: history is incomplete")
+    else:
+        added, err = git_lines("log", "--all", "--diff-filter=A", "--name-only", "--pretty=format:")
+        if added is None:
+            check("git", "no sensitive file was ever added in any commit", False, err)
+        else:
+            bad = sorted({f for f in added if SENSITIVE.search(f)})
+            check("git", "no sensitive file was ever added in any commit reachable from any ref", not bad,
+                  ", ".join(bad) if bad else f"{len(set(added))} distinct paths examined")
+
+    problems, not_ignored = [], []
+    for path in (".env", "uploads/x.bin", "instance/app.db", ".venv/x",
+                 "vulnerable_app/.env", "vulnerable_app/instance/vulnerable.db", "vulnerable_app/uploads/x.bin"):
+        rc, _, _ = git("check-ignore", "-q", path)
+        if rc == 1:
+            not_ignored.append(path)
+        elif rc != 0:
+            problems.append(path)
+    check("git", ".gitignore covers sensitive paths (root and vulnerable_app/)", not not_ignored and not problems,
+          ("not ignored: " + ", ".join(not_ignored) if not_ignored else "")
+          + ("; check-ignore failed for: " + ", ".join(problems) if problems else ""))
+
+    env_file = ROOT / ".env"
+    if not env_file.exists():
+        skip("git", "known local key values not in any commit", "no .env in this folder to take values from")
+    else:
+        values = []
+        for line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if "=" in line and not line.strip().startswith("#"):
+                v = line.split("=", 1)[1].strip().strip("'\"")
+                if len(v) >= 24:
+                    values.append(v)
+        found, errors = 0, 0
+        for v in values:
+            rc, out, _ = git("log", "--all", "--oneline", f"-S{v}")
+            if rc != 0:
+                errors += 1
+            elif out:
+                found += 1
+        ok = bool(values) and not found and not errors
+        detail = (f"{len(values)} value(s) checked; targeted check of these values only, "
+                  "not a general secret scan")
+        if not values:
+            detail = "no long values found in .env, nothing to check"
+        if errors:
+            detail = f"git failed for {errors} value(s); " + detail
+        if found:
+            detail = f"{found} value(s) FOUND in history; " + detail
+        check("git", "known local key values appear in no commit reachable from any ref", ok, detail)
+
+    if tracked is None:
+        check("git", "no 64-hex key literal in tracked text files", False, "tracked file list unavailable")
+    else:
+        hits, unread, scanned = [], 0, 0
+        for f in tracked:
+            p = ROOT / f
+            if p.suffix in {".py", ".md", ".txt", ".html", ".sql", ".example", ".css"} or p.name == ".env.example":
+                try:
+                    text = p.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    unread += 1
+                    continue
+                scanned += 1
+                if re.search(r"(?<![0-9A-Za-z])[0-9a-fA-F]{64}(?![0-9A-Za-z])", text):
+                    hits.append(f)
+        check("git", "no 64-hex key literal in tracked text files (pattern check)", not hits and not unread,
+              (", ".join(hits) if hits else f"{scanned} files scanned")
+              + (f"; {unread} tracked files unreadable" if unread else ""))
+
+    _, tags, _ = git("tag")
+    _, commit, _ = git("rev-parse", "--short", "HEAD")
+    st_lines, _ = git_lines("status", "--porcelain")
+    print(f"[INFO] commit {commit or 'unknown'}; tags: {tags or 'none'}; "
+          f"uncommitted entries: {len(st_lines) if st_lines is not None else 'unknown'}")
 
 
 # ================================================================== checks ===
@@ -179,6 +314,7 @@ def main():
     register_login(bob, "bob_verify")
 
     png, pdf, jpg = png_with_marker(), pdf_with_marker(), jpeg_bytes()
+    bob_png = png_with_marker((70, 30))
     big = png_with_marker(size=(900, 900), noise=True)       # about 2.4 MB: forces disk spooling
     check("setup", "big test image exceeds 500 KB spool threshold", len(big) > 600_000, f"{len(big)//1024} KB")
 
@@ -187,18 +323,22 @@ def main():
     r2 = upload(alice, "alice_contract.pdf", pdf)
     r3 = upload(alice, "alice_photo.jpeg", jpg)
     r4 = upload(alice, "alice_big_scan.png", big)
-    r5 = upload(bob, "bob_private_note.png", png_with_marker((70, 30)))
+    r5 = upload(bob, "bob_private_note.png", bob_png)
     check("upload", "valid PNG/PDF/JPEG/large PNG uploads accepted",
           all(r.status_code == 302 for r in (r1, r2, r3, r4, r5)),
           ",".join(str(r.status_code) for r in (r1, r2, r3, r4, r5)))
 
     docs = doc_rows()
+    by_name = {d["original_name"]: d for d in docs}
+    five = {"alice_secret_report.png": png, "alice_contract.pdf": pdf, "alice_photo.jpeg": jpg,
+            "alice_big_scan.png": big, "bob_private_note.png": bob_png}
+    check("upload", "all five uploaded documents have a database record", all(n in by_name for n in five),
+          f"{sum(n in by_name for n in five)} of 5")
     alice_docs = [d for d in docs if d["original_name"].startswith("alice_")]
-    bob_docs = [d for d in docs if d["original_name"].startswith("bob_")]
-    a_png = next(d for d in alice_docs if d["original_name"].endswith("report.png"))
-    a_pdf = next(d for d in alice_docs if d["original_name"].endswith(".pdf"))
-    a_big = next(d for d in alice_docs if "big" in d["original_name"])
-    b_png = bob_docs[0]
+    a_png = by_name["alice_secret_report.png"]
+    a_pdf = by_name["alice_contract.pdf"]
+    a_big = by_name["alice_big_scan.png"]
+    b_png = by_name["bob_private_note.png"]
 
     # ---- 1. random encrypted filenames ---------------------------------
     names = [d["stored_name"] for d in docs]
@@ -210,15 +350,20 @@ def main():
     check("filenames", "upload folder holds exactly one file per document and nothing else",
           stored_files() == sorted(names), f"{len(stored_files())} files / {len(names)} records")
 
-    # ---- 2. encrypted at rest -----------------------------------------
-    plain = {a_png["stored_name"]: png, a_pdf["stored_name"]: pdf, a_big["stored_name"]: big}
-    overhead_ok = all((UPLOADS / n).stat().st_size == len(p) + 28 for n, p in plain.items())
-    check("encryption", "file size = plaintext + 28 bytes (12 nonce + 16 tag)", overhead_ok)
+    # ---- 2. encrypted at rest (all five documents) -----------------------
+    size_ok = [n for n, p in five.items() if (UPLOADS / by_name[n]["stored_name"]).stat().st_size != len(p) + 28]
+    check("encryption", "each of the 5 stored files = original size + 28 bytes (12 nonce + 16 tag)",
+          not size_ok, ", ".join(size_ok))
     check("encryption", "marker text absent from every stored file",
           not any(file_has(UPLOADS / n, MARKER.encode()) for n in names))
-    leaked_chunks = [n for n, p in plain.items()
-                     if p[:48] in (UPLOADS / n).read_bytes() or p[-48:] in (UPLOADS / n).read_bytes()]
-    check("encryption", "no 48-byte chunk of any original file appears in its stored file", not leaked_chunks)
+    leaked = []
+    for n, p in five.items():
+        stored = (UPLOADS / by_name[n]["stored_name"]).read_bytes()
+        if stored[12:-16] == p or any(w in stored for w in sample_windows(p)):
+            leaked.append(n)
+    check("encryption", "no sampled plaintext appears in any of the 5 stored files "
+          "(first 48 bytes, last 48 bytes and up to 200 evenly spaced 32-byte windows each)",
+          not leaked, ", ".join(leaked))
 
     # module-level swap test (the app's size check could mask a missing AAD, so test the module directly)
     import crypto_store
@@ -270,8 +415,7 @@ def main():
     else:
         check("no-plaintext", "no multipart spool/temp files remain after uploads", True, "none seen")
     hits = []
-    scan_roots = [UPLOADS, TMP, WORK]
-    for root in scan_roots:
+    for root in (UPLOADS, TMP, WORK):
         for p in root.rglob("*"):
             if p.is_file() and file_has(p, MARKER.encode()):
                 hits.append(str(p))
@@ -372,76 +516,49 @@ def main():
     check("malicious-upload", "file over 5 MiB rejected", too_big.status_code in (400, 413))
     way_too_big = upload(alice, "huge.pdf", b"%PDF-1.4\n" + b"0" * (7 * 1024 * 1024))
     check("malicious-upload", "request over 6 MiB rejected with 413", way_too_big.status_code == 413)
-    xss = upload(alice, "<script>alert(1)</script>.png", png)
+
+    # ---- 6b. hostile filename without a slash: stored as given, escaped on output
+    xss_name = "<img src=x onerror=alert(1)> & 'q'.png"
+    raw_html = "<img src=x onerror=alert(1)>"
+    escaped_html = "&lt;img src=x onerror=alert(1)&gt; &amp; &#39;q&#39;.png"
+    xss = upload(alice, xss_name, png)
+    xss_row = next((d for d in doc_rows() if d["original_name"] == xss_name), None)
     page = alice.get("/dashboard").get_data(as_text=True)
-    check("malicious-upload", "script tag in filename is HTML-escaped on the dashboard",
-          "<script>alert(1)</script>" not in page)
+    check("xss", "hostile filename (HTML characters, no slash) is accepted: upload succeeds",
+          xss.status_code == 302, f"HTTP {xss.status_code}")
+    check("xss", "original filename is preserved exactly in the database", xss_row is not None)
+    check("xss", "dashboard contains no raw HTML from the filename", raw_html not in page)
+    check("xss", "dashboard contains the escaped filename", escaped_html in page)
 
     # ---- 7. logout ------------------------------------------------------
     alice.post("/logout")
     check("session", "preview blocked after logout",
           alice.get(f"/document/{a_png['id']}/preview").status_code == 302)
 
-    # ---- 8. repository hygiene / secrets in Git -------------------------
-    code, _ = git("rev-parse", "--is-inside-work-tree")
-    if code != 0:
-        skip("git", "repository checks", "git not available or not a repository")
-    else:
-        _, commit = git("rev-parse", "--short", "HEAD")
-        _, tracked = git("ls-files")
-        bad = [f for f in tracked.splitlines()
-               if re.search(r"(^|/)\.env$|\.db$|(^|/)uploads/|(^|/)instance/|(^|/)\.venv/|__pycache__|\.pyc$", f)]
-        check("git", "no sensitive files tracked (.env, *.db, uploads, instance, .venv, caches)", not bad, ", ".join(bad))
-        _, ever = git("log", "--all", "--diff-filter=A", "--name-only", "--pretty=format:")
-        bad_hist = sorted({f for f in ever.splitlines()
-                           if re.search(r"(^|/)\.env$|\.db$|(^|/)uploads/|(^|/)instance/|(^|/)\.venv/|\.pyc$", f)})
-        check("git", "no sensitive file was ever added in any branch's history", not bad_hist, ", ".join(bad_hist))
-        ignored_ok = all(git("check-ignore", "-q", p)[0] == 0 for p in (".env", "uploads/x.bin", "instance/app.db", ".venv/x"))
-        check("git", ".gitignore covers .env, uploads/, instance/, .venv/", ignored_ok)
-        env_file = ROOT / ".env"
-        if env_file.exists():
-            values = []
-            for line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
-                if "=" in line and not line.strip().startswith("#"):
-                    v = line.split("=", 1)[1].strip().strip("'\"")
-                    if len(v) >= 24:
-                        values.append(v)
-            leaked = [v for v in values if git("log", "--all", "--oneline", f"-S{v}")[1]]
-            check("git", f"your local key values never appear in any commit ({len(values)} values checked)", not leaked)
-        else:
-            skip("git", "local key values in history", "no .env in this folder")
-        hex_hits = []
-        for f in tracked.splitlines():
-            p = ROOT / f
-            if p.suffix in {".py", ".md", ".txt", ".html", ".sql", ".example"} or p.name == ".env.example":
-                try:
-                    if re.search(r"(?<![0-9A-Za-z])[0-9a-fA-F]{64}(?![0-9A-Za-z])", p.read_text(encoding="utf-8", errors="ignore")):
-                        hex_hits.append(f)
-                except OSError:
-                    pass
-        check("git", "no 64-character hex key literal in any tracked file", not hex_hits, ", ".join(hex_hits))
-        _, tags = git("tag")
-        _, status = git("status", "--porcelain")
-        print(f"[INFO] commit {commit}; tags: {tags or 'none'}; uncommitted entries: {len(status.splitlines())}")
+    # ---- 8. repository hygiene -------------------------------------------
+    git_checks()
 
     # ---- 9. full unit-test suite ----------------------------------------
     run = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"], cwd=ROOT,
-                         capture_output=True, text=True, timeout=600)
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
     tail = run.stderr.strip().splitlines()
     ran = next((l for l in tail if l.startswith("Ran ")), "")
-    check("unit-tests", "full unittest suite passes", run.returncode == 0 and tail and tail[-1] == "OK", ran)
+    check("unit-tests", "full unittest suite passes", run.returncode == 0 and bool(tail) and tail[-1] == "OK", ran)
+    return ran
 
-    # ------------------------------------------------------------ report --
+
+# ---------------------------------------------------------------- report ----
+def summarise():
     passed = sum(1 for r in RESULTS if r[2] is True)
     failed = sum(1 for r in RESULTS if r[2] is False)
     skipped = sum(1 for r in RESULTS if r[2] is None)
-    print(f"\nSUMMARY: {passed} passed, {failed} failed, {skipped} skipped")
-    write_report(passed, failed, skipped, ran)
-    return failed
+    outcome = "FAILED" if failed else ("INCOMPLETE" if skipped else "COMPLETE")
+    return passed, failed, skipped, outcome
 
 
-def write_report(passed, failed, skipped, ran):
-    _, commit = git("rev-parse", "--short", "HEAD")
+def write_report(path, ran, confirm):
+    passed, failed, skipped, outcome = summarise()
+    _, commit, _ = git("rev-parse", "--short", "HEAD")
     import pypdf
     lines = [
         "# Week 1 Independent Verification (Person 2)",
@@ -453,7 +570,7 @@ def write_report(passed, failed, skipped, ran):
         "  throw-away environment (new SECRET_KEY, new DOC_KEY, new SQLite database, new upload and temp folders).",
         "- No keys, passwords, cookies or personal documents appear in this record. Synthetic documents only.",
         "",
-        f"**Result: {passed} passed, {failed} failed, {skipped} skipped.**",
+        f"**Outcome: {outcome}** - {passed} passed, {failed} failed, {skipped} skipped.",
         f"Unit test suite: {ran or 'not run'}.",
         "",
         "| Area | Check | Result |",
@@ -462,19 +579,23 @@ def write_report(passed, failed, skipped, ran):
     for area, name, ok, detail in RESULTS:
         res = "PASS" if ok is True else ("FAIL" if ok is False else "SKIP")
         lines.append(f"| {area} | {name}{' (' + detail + ')' if detail else ''} | {res} |")
-    if failed == 0:
-        lines += [
-            "",
-            "## Written confirmation (Person 2)",
-            "",
-            f"I ran `tests/verify_week1_p2.py` on commit `{commit or 'unknown'}` in a clean environment with my own",
-            "keys, database and upload folder. All checks above passed and none failed. On that basis I confirm",
-            "Week 1 verification for the items listed: random encrypted filenames, encryption at rest, no plaintext",
-            "files on disk after upload or preview, owner isolation, tamper handling, rejected malicious uploads,",
-            "preview headers, logout, and no secrets in Git. The limits listed below still apply.",
-            "",
-            "This confirmation is valid only for the commit named above.",
-        ]
+
+    if confirm:
+        lines += ["", "## Written confirmation (Person 2)", ""]
+        if outcome == "COMPLETE":
+            lines += [
+                f"I ran `tests/verify_week1_p2.py` on commit `{commit or 'unknown'}` in a clean environment with my own",
+                "keys, database and upload folder. Every check above ran and passed; none failed and none was skipped.",
+                "On that basis I confirm Week 1 verification for the items listed: random encrypted filenames,",
+                "encryption at rest, no plaintext files left on disk after upload or preview, owner isolation, tamper",
+                "handling, rejected malicious uploads, escaped hostile filenames, preview headers, logout, and the",
+                "targeted Git checks described below. The limits below still apply.",
+                "",
+                "This confirmation is valid only for the commit named above.",
+            ]
+        else:
+            lines += [f"**Confirmation withheld: outcome is {outcome}.** A confirmation is only written when every "
+                      "check ran and passed."]
     lines += [
         "",
         "## Limits of this verification",
@@ -483,18 +604,42 @@ def write_report(passed, failed, skipped, ran):
         "- Multipart uploads above about 500 KB are spooled to a temporary file by the web framework while the",
         "  request is processed; this check confirms no spool file remains afterwards, not that none exists during.",
         "- Tamper tests cover single-file modification, truncation, swapping and deletion, not every failure mode.",
+        "- The encryption comparison samples each original file (first 48 bytes, last 48 bytes and up to 200",
+        "  evenly spaced 32-byte windows); it is not a full statistical analysis of the ciphertext.",
+        "- The Git checks are targeted: they look for specific sensitive file names, the key values in the local",
+        "  `.env`, and 64-hex literals in tracked text files. They do not prove that no secret of any kind exists,",
+        "  and they do not cover stashes, unreachable objects or other people's local keys.",
         "- Not a production security audit.",
         "",
     ]
-    out = ROOT / "docs" / "evidence" / "week1_p2_verification.md"
+    out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Report written to {out.relative_to(ROOT)}")
+    return out
+
+
+def parse_args():
+    ap = argparse.ArgumentParser(description="Person 2 Week 1 verification")
+    ap.add_argument("--report", help="path of the Markdown report to write "
+                                     "(default: a new file in the system temp folder)")
+    ap.add_argument("--confirm", action="store_true",
+                    help="add the written confirmation (only if every check ran and passed)")
+    return ap.parse_args()
 
 
 if __name__ == "__main__":
+    args = parse_args()
+    ran_text = ""
     try:
-        failures = main()
+        ran_text = main()
+        passed, failed, skipped, outcome = summarise()
+        print(f"\nSUMMARY: {passed} passed, {failed} failed, {skipped} skipped -> {outcome}")
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        target = args.report or os.path.join(REAL_TEMP, f"week1_p2_verification_{stamp}.md")
+        written = write_report(target, ran_text, args.confirm)
+        print(f"Report written to {written}")
+        if args.confirm and outcome != "COMPLETE":
+            print("Confirmation WITHHELD: the outcome is not COMPLETE.")
     finally:
         shutil.rmtree(WORK, ignore_errors=True)
-    sys.exit(1 if failures else 0)
+    sys.exit(0 if outcome == "COMPLETE" else 1)

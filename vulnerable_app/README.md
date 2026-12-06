@@ -9,6 +9,11 @@ and never put real documents or real passwords in it.
 - Binds to `127.0.0.1:5001` only (hard-coded in `run_vulnerable.py`). The secure app uses port 5000.
 - Own database (`vulnerable_app/instance/vulnerable.db`), own upload folder (`vulnerable_app/uploads/`) and own
   random keys (`vulnerable_app/.env`, created on first run). All of these are ignored by Git.
+- Configuration isolation: the keys are read and validated from `vulnerable_app/.env` only, and the database and
+  upload paths are assigned unconditionally. Keys or paths already set in your shell or in the secure app's
+  `.env` are ignored. The program refuses to start if its own configuration is missing or invalid.
+- Own session cookie, `vulnerable_session`. Browsers share cookies between ports on the same host, so the
+  secure app (cookie `session`) and this copy must never use the same cookie name.
 - Synthetic test data only.
 
 ## Run
@@ -16,6 +21,15 @@ and never put real documents or real passwords in it.
 ```powershell
 python vulnerable_app\run_vulnerable.py
 ```
+
+Print the configuration it selected (key fingerprints, paths, cookie name; no secrets) without starting the server:
+
+```powershell
+python vulnerable_app\run_vulnerable.py --check-config
+```
+
+`tests/test_vulnerable_isolation.py` runs this check with synthetic inherited environment variables to prove the
+demo copy always selects its own configuration.
 
 ## Current state
 
