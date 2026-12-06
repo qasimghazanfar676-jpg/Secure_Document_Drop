@@ -13,11 +13,13 @@ CS-353 Information Security | NUST SEECS | Group 08
 | Person 2 integration | 7b60fae | #1 | d748773 | Complete |
 | W1-T5 Secure upload and list | ec35b15 | #5 | 90646aa | Complete |
 | W1-T6 Owner preview | d5602da | #6 | 51ae4a6 | Complete |
-| W1-T7 Joint verification | Pending | Pending | Pending | In progress |
+| W1-T7 Person 1 verification | 04f6b73 | #7 | 34c16ef | Complete |
+| Person 2 final verification | 920460f | #8 | 135157f | Complete |
 
 The detailed README and HANDOFF updates for Tasks 5 and 6 were intentionally consolidated in Task 7.
 
-The last verified application baseline before the Week 1 documentation update is 51ae4a6.
+The historical application baseline was 51ae4a6.
+The final integrated application baseline is 135157f.
 
 ## W1-T1: Repository and Scaffold
 
@@ -363,7 +365,62 @@ tests/test_week1_integration.py
 
 The combined test suite passed all 93 tests in 9.353 seconds.
 
-Test execution is complete. Git integration and partner verification remain pending.
+## Final Week 1 Joint Verification
+
+| Verification | Result |
+|---|---|
+| Person 1 verification PR | #7 |
+| Person 1 merge commit | 34c16ef |
+| Person 2 verification PR | #8 |
+| Person 2 reviewed commit | 920460f |
+| Integrated main baseline | 135157f |
+| Original module tests | 84 |
+| Application integration tests | 9 |
+| Demonstration isolation tests | 14 |
+| Combined automated tests | 107/107 PASS |
+| Final test execution time | 25.303 seconds |
+| Independent security checks | 45/45 PASS |
+| Failed checks | 0 |
+| Skipped checks | 0 |
+| Verification exit code | 0 |
+
+The 45 verification checks include execution of the complete
+unit test suite and must not be added to the unit test count
+as unique test cases.
+
+Both developers' Week 1 implementation tasks have been
+integrated and technically verified.
+
+Final evidence: docs/evidence/week1_final_verification.md.
+
+Final documentation integration, mutual milestone approval
+and creation of the week1-done tag remain pending.
+
+## Vulnerable Application Baseline
+
+The vulnerable_app/ directory contains a separate local
+demonstration baseline for controlled academic testing.
+
+- Localhost binding on 127.0.0.1:5001.
+- Independent database, upload directory and environment keys.
+- Separate vulnerable_session cookie.
+- Debug mode disabled.
+- Fourteen automated configuration-isolation tests.
+- No deliberate weakening has been introduced yet.
+
+Use only synthetic documents and credentials.
+Never deploy or expose this demonstration application
+to a network.
+
+Deferred hardening: disable dotenv environment-variable
+interpolation during a future baseline refresh.
+Use independently generated literal keys until then.
+
+Separate cookie names prevent cookie-name collisions but
+do not provide complete browser isolation.
+
+Plaintext and Git scans are targeted inspections,
+not comprehensive security proofs.
 
 ## Shared Module Interfaces
 
@@ -539,11 +596,17 @@ The application is an academic prototype and is not production-ready.
 - [x] Complete fresh-clone verification.
 - [x] Prepare consolidated documentation.
 - [x] Execute permanent integration test suite.
-- [ ] Commit and push W1-T7.
-- [ ] Review and merge W1-T7 pull request.
-- [ ] Synchronize and verify final main.
-- [ ] Obtain Person 2 independent verification.
-- [ ] Obtain written partner confirmation.
+- [x] Commit and push Person 1 W1-T7.
+- [x] Review and merge PR #7.
+- [x] Obtain Person 2 independent verification.
+- [x] Review and verify partner corrections.
+- [x] Review all four browser screenshots.
+- [x] Merge Person 2 PR #8.
+- [x] Synchronize and verify integrated main.
+- [x] Pass all 107 automated tests.
+- [x] Pass all 45 verification checks.
+- [ ] Merge final documentation.
+- [ ] Obtain mutual final milestone approval.
 - [ ] Create and push week1-done tag.
 
 Week 1 must not be marked complete until all remaining gates are satisfied.

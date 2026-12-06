@@ -147,7 +147,10 @@ Secure_Document_Drop/
 |   |-- test_validation.py
 |   |-- test_interfaces.py
 |   |-- test_week1_integration.py
+|   |-- test_vulnerable_isolation.py
+|   |-- verify_week1_p2.py
 |   `-- attacks/
+|-- vulnerable_app/
 `-- docs/
     `-- evidence/
 ```
@@ -418,7 +421,8 @@ The original security module suite contains 84 tests.
 
 The Week 1 integration suite adds nine test methods covering multiple application-level assertions.
 
-The combined suite passed all 93 tests in 9.353 seconds.
+The initial combined suite passed all 93 tests in 9.353 seconds.
+The final integrated suite contains 107 passing tests.
 
 Historical verification results are recorded in:
 
@@ -437,7 +441,8 @@ docs/evidence/week1_verification.md
 | Person 2 security module integration | Complete |
 | W1-T5 Secure document upload and listing | Complete |
 | W1-T6 Secure owner document preview | Complete |
-| W1-T7 Joint verification and documentation | In progress |
+| W1-T7 Joint verification and documentation | Technical verification complete |
+| Person 2 final integration | Complete |
 
 Fresh-clone verification was completed on application baseline 51ae4a6.
 
@@ -449,7 +454,62 @@ Results:
 - Sensitive local files excluded from Git.
 - Independent database initialization completed.
 
-Final Week 1 approval requires successful integration of the new test suite, partner verification and creation of the week1-done tag.
+## Final Week 1 Joint Verification
+
+| Verification | Result |
+|---|---|
+| Person 1 verification PR | #7 |
+| Person 1 merge commit | 34c16ef |
+| Person 2 verification PR | #8 |
+| Person 2 reviewed commit | 920460f |
+| Integrated main baseline | 135157f |
+| Original module tests | 84 |
+| Application integration tests | 9 |
+| Demonstration isolation tests | 14 |
+| Combined automated tests | 107/107 PASS |
+| Final test execution time | 25.303 seconds |
+| Independent security checks | 45/45 PASS |
+| Failed checks | 0 |
+| Skipped checks | 0 |
+| Verification exit code | 0 |
+
+The 45 verification checks include execution of the complete
+unit test suite and must not be added to the unit test count
+as unique test cases.
+
+Both developers' Week 1 implementation tasks have been
+integrated and technically verified.
+
+Final evidence: docs/evidence/week1_final_verification.md.
+
+Final documentation integration, mutual milestone approval
+and creation of the week1-done tag remain pending.
+
+## Vulnerable Application Baseline
+
+The vulnerable_app/ directory contains a separate local
+demonstration baseline for controlled academic testing.
+
+- Localhost binding on 127.0.0.1:5001.
+- Independent database, upload directory and environment keys.
+- Separate vulnerable_session cookie.
+- Debug mode disabled.
+- Fourteen automated configuration-isolation tests.
+- No deliberate weakening has been introduced yet.
+
+Use only synthetic documents and credentials.
+Never deploy or expose this demonstration application
+to a network.
+
+Deferred hardening: disable dotenv environment-variable
+interpolation during a future baseline refresh.
+Use independently generated literal keys until then.
+
+Separate cookie names prevent cookie-name collisions but
+do not provide complete browser isolation.
+
+Plaintext and Git scans are targeted inspections,
+not comprehensive security proofs.
 
 ## Planned Security Features
 
