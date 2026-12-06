@@ -1,14 +1,14 @@
 # Week 1 Independent Verification (Person 2)
 
-- Verified commit: `36a12d8`
-- Date (UTC): 2026-12-06 18:10
+- Verified commit: `83beb34`
+- Date (UTC): 2026-12-06 18:13
 - Python 3.14.2, pypdf 7.2.0
 - Method: `python tests/verify_week1_p2.py` drives the real Flask app with the test client in a
   throw-away environment (new SECRET_KEY, new DOC_KEY, new SQLite database, new upload and temp folders).
 - No keys, passwords, cookies or personal documents appear in this record. Synthetic documents only.
 
 **Outcome: COMPLETE** - 45 passed, 0 failed, 0 skipped.
-Unit test suite: Ran 107 tests in 35.014s.
+Unit test suite: Ran 107 tests in 28.607s.
 
 | Area | Check | Result |
 |---|---|---|
@@ -51,16 +51,16 @@ Unit test suite: Ran 107 tests in 35.014s.
 | xss | dashboard contains no raw HTML from the filename | PASS |
 | xss | dashboard contains the escaped filename | PASS |
 | session | preview blocked after logout | PASS |
-| git | sensitive files are not tracked (.env, *.db, uploads/, instance/, .venv/, caches) (61 tracked files examined) | PASS |
-| git | no sensitive file was ever added in any commit reachable from any ref (67 distinct paths examined) | PASS |
+| git | sensitive files are not tracked (.env, *.db, uploads/, instance/, .venv/, caches) (62 tracked files examined) | PASS |
+| git | no sensitive file was ever added in any commit reachable from any ref (68 distinct paths examined) | PASS |
 | git | .gitignore covers sensitive paths (root and vulnerable_app/) | PASS |
 | git | known local key values appear in no commit reachable from any ref (2 value(s) checked; targeted check of these values only, not a general secret scan) | PASS |
-| git | no 64-hex key literal in tracked text files (pattern check) (52 files scanned) | PASS |
-| unit-tests | full unittest suite passes (Ran 107 tests in 35.014s) | PASS |
+| git | no 64-hex key literal in tracked text files (pattern check) (53 files scanned) | PASS |
+| unit-tests | full unittest suite passes (Ran 107 tests in 28.607s) | PASS |
 
 ## Written confirmation (Person 2)
 
-I ran `tests/verify_week1_p2.py` on commit `36a12d8` in a clean environment with my own
+I ran `tests/verify_week1_p2.py` on commit `83beb34` in a clean environment with my own
 keys, database and upload folder. Every check above ran and passed; none failed and none was skipped.
 On that basis I confirm Week 1 verification for the items listed: random encrypted filenames,
 encryption at rest, no plaintext files left on disk after upload or preview, owner isolation, tamper
