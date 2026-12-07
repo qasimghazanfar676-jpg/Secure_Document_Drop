@@ -566,3 +566,11 @@ input[type="file"]::file-selector-button:hover {
 .document-actions .btn {
     white-space: nowrap;
 }
+.password-error {
+    padding: 12px;
+    margin: 12px 0;
+    background: #7f1d1d;
+    color: #fecaca;
+    border: 1px solid #991b1b;
+    border-radius: 8px;
+}

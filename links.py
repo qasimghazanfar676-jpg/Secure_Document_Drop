@@ -127,7 +127,12 @@ def find_link_by_token(db, token: str):
     ).fetchone()
 
 
-def claim_link_view(db, link_id: int, now: str) -> bool:
+def claim_link_view(
+    db,
+    link_id: int,
+    now: str,
+    expected_password_hash: str | None = None
+) -> bool:
 
     cursor = db.execute(
         """
@@ -137,15 +142,18 @@ def claim_link_view(db, link_id: int, now: str) -> bool:
           AND view_count < max_views
           AND revoked = 0
           AND expires_at > ?
-          AND password_hash IS NULL
+          AND password_hash IS ?
         """,
-        (link_id, now)
+        (
+            link_id,
+            now,
+            expected_password_hash
+        )
     )
 
     db.commit()
 
     return cursor.rowcount == 1
-
 
 def get_link_audit_detail(link) -> str:
 

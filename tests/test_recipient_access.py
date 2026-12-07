@@ -6,7 +6,6 @@ import unittest
 
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
-
 from PIL import Image
 
 os.environ.setdefault(
@@ -15,8 +14,9 @@ os.environ.setdefault(
 )
 
 from app import app
+from auth import hash_password
 from db import get_db, init_db, utcnow_str
-from links import generate_token, hash_token
+from links import generate_token, hash_token, claim_link_view
 
 
 class TestRecipientAccess(unittest.TestCase):
@@ -330,21 +330,26 @@ class TestRecipientAccess(unittest.TestCase):
 
         self.decrypt.assert_not_called()
 
-    def test_password_protected_link_blocked(self):
+    def test_password_form_does_not_consume_view(self):
 
         self.execute(
             "UPDATE links SET password_hash = ? WHERE id = ?",
-            ("temporary-test-hash", 1)
+            (hash_password("Secret123"), 1)
         )
 
-        self.assertEqual(
-            self.client.get(self.url).status_code,
-            403
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertIn(
+            b"Password-Protected Document",
+            response.data
         )
 
         self.assertEqual(self.get_view_count(), 0)
 
         self.decrypt.assert_not_called()
+        self.watermark.assert_not_called()
 
     def test_watermark_failure(self):
 
@@ -419,6 +424,216 @@ class TestRecipientAccess(unittest.TestCase):
         self.assertEqual(statuses.count(410), 7)
 
         self.assertEqual(self.get_view_count(), 1)
+
+    def test_wrong_link_password(self):
+
+        self.execute(
+            "UPDATE links SET password_hash = ? WHERE id = ?",
+            (hash_password("Secret123"), 1)
+        )
+
+        response = self.client.post(
+            self.url,
+            data={"password": "WrongPassword"}
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+        self.assertEqual(self.get_view_count(), 0)
+
+        self.decrypt.assert_not_called()
+
+        events = self.get_audit_events()
+
+        self.assertEqual(events[-1]["action"], "FAILED")
+
+        self.assertIn(
+            "reason=link password",
+            events[-1]["detail"]
+        )
+
+    def test_correct_link_password(self):
+
+        self.execute(
+            "UPDATE links SET password_hash = ? WHERE id = ?",
+            (hash_password("Secret123"), 1)
+        )
+
+        response = self.client.post(
+            self.url,
+            data={"password": "Secret123"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(
+            response.data,
+            self.watermarked
+        )
+
+        self.assertEqual(self.get_view_count(), 1)
+
+        self.assertEqual(
+            self.get_audit_events()[-1]["action"],
+            "VIEW"
+        )
+
+        second_response = self.client.post(
+            self.url,
+            data={"password": "Secret123"}
+        )
+
+        self.assertEqual(
+            second_response.status_code,
+            410
+        )
+
+        self.assertEqual(self.get_view_count(), 1)
+
+    def test_expired_password_protected_link(self):
+
+        self.execute(
+            """
+            UPDATE links
+            SET password_hash = ?,
+                expires_at = ?
+            WHERE id = ?
+            """,
+            (
+                hash_password("Secret123"),
+                "2000-01-01 00:00:00",
+                1
+            )
+        )
+
+        self.assertEqual(
+            self.client.get(self.url).status_code,
+            410
+        )
+
+        self.assertEqual(
+            self.client.post(
+                self.url,
+                data={"password": "Secret123"}
+            ).status_code,
+            410
+        )
+
+        self.assertEqual(self.get_view_count(), 0)
+
+        self.decrypt.assert_not_called()
+
+    def test_revoked_and_exhausted_protected_links(self):
+
+        password_hash = hash_password("Secret123")
+
+        cases = [
+            (1, 0),
+            (0, 1)
+        ]
+
+        for revoked, view_count in cases:
+
+            with self.subTest(
+                revoked=revoked,
+                view_count=view_count
+            ):
+
+                self.execute(
+                    """
+                    UPDATE links
+                    SET password_hash = ?,
+                        revoked = ?,
+                        view_count = ?
+                    WHERE id = ?
+                    """,
+                    (
+                        password_hash,
+                        revoked,
+                        view_count,
+                        1
+                    )
+                )
+
+                self.assertEqual(
+                    self.client.get(self.url).status_code,
+                    410
+                )
+
+                self.assertEqual(
+                    self.client.post(
+                        self.url,
+                        data={"password": "Secret123"}
+                    ).status_code,
+                    410
+                )
+
+                self.assertEqual(
+                    self.get_view_count(),
+                    view_count
+                )
+
+        self.decrypt.assert_not_called()
+
+    def test_invalid_password_lengths(self):
+
+        self.execute(
+            "UPDATE links SET password_hash = ? WHERE id = ?",
+            (hash_password("Secret123"), 1)
+        )
+
+        for password in ("", "A" * 73, "é" * 37):
+
+            with self.subTest(password=password):
+
+                response = self.client.post(
+                    self.url,
+                    data={"password": password}
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    401
+                )
+
+        self.assertEqual(self.get_view_count(), 0)
+
+        self.decrypt.assert_not_called()
+
+    def test_password_hash_must_match_view_claim(self):
+
+        self.execute(
+            "UPDATE links SET password_hash = ? WHERE id = ?",
+            ("current-password-hash", 1)
+        )
+
+        with app.app_context():
+
+            db = get_db()
+
+            claimed = claim_link_view(
+                db,
+                1,
+                utcnow_str(),
+                expected_password_hash="old-password-hash"
+            )
+
+            self.assertFalse(claimed)
+
+        self.assertEqual(self.get_view_count(), 0)
+
+    def test_post_on_password_free_link(self):
+
+        response = self.client.post(
+            self.url,
+            data={"password": "AnyPassword"}
+        )
+
+        self.assertEqual(response.status_code, 405)
+
+        self.assertEqual(self.get_view_count(), 0)
+
+        self.decrypt.assert_not_called()
 
 
 if __name__ == "__main__":

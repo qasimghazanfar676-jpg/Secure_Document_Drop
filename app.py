@@ -2,6 +2,7 @@ import os
 import io
 import click
 import logging
+from auth import check_password
 from werkzeug.datastructures import FileStorage
 from flask import (
     Flask, render_template, session,
@@ -451,18 +452,17 @@ def protect_sharing_response(response):
         response.headers["X-Frame-Options"] = "DENY"
 
     return response
-@app.route("/s/<token>", methods=["GET"])
+@app.route("/s/<token>", methods=["GET", "POST"])
 def recipient_access(token):
 
-    # HEAD requests must not consume document views.
-    if request.method != "GET":
+    # HEAD requests must not consume views.
+    if request.method not in ("GET", "POST"):
         abort(405)
 
     db = get_db()
 
     link = find_link_by_token(db, token)
 
-    # Unknown sharing link.
     if link is None:
 
         log_event(
@@ -476,7 +476,7 @@ def recipient_access(token):
 
     audit_detail = get_link_audit_detail(link)
 
-    # Reject expired, revoked and exhausted links.
+    # Reject unavailable links before password verification.
     if get_link_status(link, utcnow_str()) != "Active":
 
         log_event(
@@ -488,17 +488,54 @@ def recipient_access(token):
 
         abort(410)
 
-    # Password handling will be implemented in W2-T3.
-    # Protected links must remain inaccessible until then.
-    if link["password_hash"] is not None:
+    password_hash = link["password_hash"]
 
-        abort(403)
+    if password_hash is not None:
 
-    # Atomically reserve one available view.
+        # Display the password form without consuming a view.
+        if request.method == "GET":
+
+            return render_template(
+                "link_password.html",
+                error_message=None
+            )
+
+        password = request.form.get("password", "")
+
+        password_valid = False
+
+        if password and len(password.encode("utf-8")) <= 72:
+
+            password_valid = check_password(
+                password,
+                password_hash
+            )
+
+        if not password_valid:
+
+            log_event(
+                link["id"],
+                "FAILED",
+                client_ip(),
+                detail=f"{audit_detail}; reason=link password"
+            )
+
+            return render_template(
+                "link_password.html",
+                error_message="Invalid link password."
+            ), 401
+
+    elif request.method == "POST":
+
+        # Password-free links use ordinary GET access.
+        abort(405)
+
+    # Claim a view only after successful authorization.
     if not claim_link_view(
         db,
         link["id"],
-        utcnow_str()
+        utcnow_str(),
+        expected_password_hash=password_hash
     ):
 
         log_event(
@@ -508,8 +545,7 @@ def recipient_access(token):
             detail=f"{audit_detail}; reason=view claim rejected"
         )
 
-        abort(410)
-
+        abort(410) 
     try:
 
         data = load_decrypted(
