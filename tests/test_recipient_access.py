@@ -615,9 +615,9 @@ class TestRecipientAccess(unittest.TestCase):
                 db,
                 1,
                 utcnow_str(),
-                expected_password_hash="old-password-hash"
+                expected_password_hash="old-password-hash",
+                expected_token_hash=hash_token(self.token)
             )
-
             self.assertFalse(claimed)
 
         self.assertEqual(self.get_view_count(), 0)
@@ -635,6 +635,24 @@ class TestRecipientAccess(unittest.TestCase):
 
         self.decrypt.assert_not_called()
 
+    def test_token_hash_must_match_view_claim(self):
 
+        with app.app_context():
+
+            db = get_db()
+
+            claimed = claim_link_view(
+                db,
+                1,
+                utcnow_str(),
+                expected_password_hash=None,
+                expected_token_hash=hash_token(
+                    generate_token()
+                )
+            )
+
+            self.assertFalse(claimed)
+
+        self.assertEqual(self.get_view_count(), 0)
 if __name__ == "__main__":
     unittest.main()
