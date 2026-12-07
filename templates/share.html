@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+
+{% block title %}
+    Share Document | Secure Document Drop
+{% endblock %}
+
+{% block content %}
+
+<section>
+
+    <h1>Secure Document Sharing</h1>
+
+    <p class="text-muted">
+        Create a restricted access link for
+        {{ document.original_name }}.
+    </p>
+
+    <div class="card">
+
+        <h2>Create Sharing Link</h2>
+
+        <form method="POST">
+
+            {% include "_csrf.html" %}
+
+            <input type="hidden"
+                   name="form_nonce"
+                   value="{{ form_nonce }}">
+
+            <div class="form-group">
+                <label for="recipient">
+                    Recipient Name
+                </label>
+
+                <input type="text"
+                       id="recipient"
+                       name="recipient"
+                       maxlength="60"
+                       required>
+            </div>
+
+            <div class="form-group">
+                <label for="purpose">Purpose</label>
+
+                <select id="purpose"
+                        name="purpose"
+                        required>
+
+                    <option value="">Select purpose</option>
+
+                    {% for purpose in purposes %}
+                        <option value="{{ purpose }}">
+                            {{ purpose }}
+                        </option>
+                    {% endfor %}
+
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="expiry">Link Expiry</label>
+
+                <select id="expiry"
+                        name="expiry"
+                        required>
+
+                    <option value="1">1 hour</option>
+                    <option value="24">24 hours</option>
+                    <option value="48">48 hours</option>
+                    <option value="168">7 days</option>
+
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="max_views">
+                    Maximum Views
+                </label>
+
+                <select id="max_views"
+                        name="max_views"
+                        required>
+
+                    <option value="1">1 view</option>
+                    <option value="2">2 views</option>
+
+                </select>
+            </div>
+
+            <div class="form-group">
+
+                <label for="password">
+                    Optional Link Password
+                </label>
+
+                <input type="password"
+                       id="password"
+                       name="password"
+                       minlength="6"
+                       maxlength="72"
+                       autocomplete="new-password">
+
+                <p class="text-muted">
+                    Leave empty for password-free access.
+                </p>
+
+            </div>
+
+            <button type="submit" class="btn">
+                Generate Secure Link
+            </button>
+
+        </form>
+
+    </div>
+
+    <div class="card">
+
+        <h2>Existing Sharing Links</h2>
+
+        {% if links %}
+
+        <div class="table-wrapper">
+
+            <table>
+
+                <thead>
+                    <tr>
+                        <th>Link ID</th>
+                        <th>Recipient</th>
+                        <th>Purpose</th>
+                        <th>Expires (UTC)</th>
+                        <th>Views</th>
+                        <th>Password</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                {% for link in links %}
+
+                    <tr>
+                        <td>{{ link.public_id }}</td>
+                        <td>{{ link.recipient }}</td>
+                        <td>{{ link.purpose }}</td>
+                        <td>{{ link.expires_at }}</td>
+                        <td>
+                            {{ link.view_count }}/{{ link.max_views }}
+                        </td>
+                        <td>
+                            {{ "Yes" if link.password_protected
+                               else "No" }}
+                        </td>
+                        <td>
+                            <span class="link-status
+                                status-{{ link.status|lower|replace(' ', '-') }}">
+                                {{ link.status }}
+                            </span>
+                        </td>
+                    </tr>
+
+                {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        {% else %}
+
+            <p class="text-muted">
+                No sharing links have been created.
+            </p>
+
+        {% endif %}
+
+    </div>
+
+    <a href="{{ url_for('dashboard') }}" class="btn">
+        Back to Dashboard
+    </a>
+
+</section>
+
+{% endblock %}
