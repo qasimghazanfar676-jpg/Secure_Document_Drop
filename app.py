@@ -18,6 +18,17 @@ from crypto_store import (
     TamperedFileError
 )
 from audit import log_event
+import sqlite3
+import secrets
+
+from links import (
+    PURPOSES,
+    generate_token,
+    hash_token,
+    new_public_id,
+    validate_link_form,
+    get_link_status
+)
 # Load environment variables from the .env file
 load_dotenv()
 
@@ -213,7 +224,214 @@ def get_owned_document(document_id):
         """,
         (document_id, session.get("user_id"))
     ).fetchone()
+def get_owned_document_or_404(doc_id):
 
+    document = get_owned_document(doc_id)
+
+    if document is None:
+        abort(404)
+
+    return document
+
+
+@app.route(
+    "/documents/<int:doc_id>/share",
+    methods=["GET", "POST"]
+)
+@login_required
+def share_document(doc_id):
+
+    document = get_owned_document_or_404(doc_id)
+    db = get_db()
+
+    def show_form(status=200):
+
+        rows = db.execute(
+            """
+            SELECT
+                id,
+                public_id,
+                recipient,
+                purpose,
+                expires_at,
+                max_views,
+                view_count,
+                revoked,
+                created_at,
+                password_hash IS NOT NULL
+                    AS password_protected
+            FROM links
+            WHERE document_id = ?
+            ORDER BY created_at DESC, id DESC
+            """,
+            (doc_id,)
+        ).fetchall()
+
+        now = utcnow_str()
+
+        document_links = [
+            {
+                **dict(row),
+                "status": get_link_status(row, now)
+            }
+            for row in rows
+        ]
+
+        form_nonce = secrets.token_urlsafe(24)
+
+        session["share_form_nonce"] = form_nonce
+
+        return render_template(
+            "share.html",
+            document=document,
+            links=document_links,
+            purposes=PURPOSES,
+            form_nonce=form_nonce
+        ), status
+
+    if request.method == "GET":
+        return show_form()
+
+    expected_nonce = session.pop(
+        "share_form_nonce", None
+    )
+
+    supplied_nonce = request.form.get(
+        "form_nonce", ""
+    )
+
+    if (
+        not expected_nonce
+        or not secrets.compare_digest(
+            expected_nonce,
+            supplied_nonce
+        )
+    ):
+        flash(
+            "This form has expired. Please try again.",
+            "error"
+        )
+        return show_form(400)
+
+    try:
+        values = validate_link_form(request.form)
+
+    except ValueError as error:
+        flash(str(error), "error")
+        return show_form(400)
+
+    try:
+
+        # Reserve a write transaction before checking IDs.
+        db.execute("BEGIN IMMEDIATE")
+
+        if get_owned_document(doc_id) is None:
+            db.rollback()
+            abort(404)
+
+        for _ in range(10):
+
+            token = generate_token()
+            token_hash = hash_token(token)
+            public_id = new_public_id()
+
+            try:
+
+                cursor = db.execute(
+                    """
+                    INSERT INTO links (
+                        public_id,
+                        document_id,
+                        token_hash,
+                        recipient,
+                        purpose,
+                        expires_at,
+                        max_views,
+                        password_hash,
+                        created_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        public_id,
+                        doc_id,
+                        token_hash,
+                        values["recipient"],
+                        values["purpose"],
+                        values["expires_at"],
+                        values["max_views"],
+                        values["password_hash"],
+                        utcnow_str()
+                    )
+                )
+
+                break
+
+            except sqlite3.IntegrityError as error:
+
+                if str(error) not in (
+                    "UNIQUE constraint failed: links.public_id",
+                    "UNIQUE constraint failed: links.token_hash"
+                ):
+                    raise
+
+        else:
+            raise RuntimeError(
+                "Unable to generate a unique link."
+            )
+
+        link_id = cursor.lastrowid
+
+        log_event(
+            link_id,
+            "LINK_CREATE",
+            client_ip(),
+            detail=(
+                f"document_id={doc_id}; "
+                f"owner_id={document['owner_id']}"
+            )
+        )
+
+    except Exception as error:
+
+        db.rollback()
+
+        if getattr(error, "code", None) == 404:
+            raise
+
+        app.logger.error("Link creation failed")
+
+        abort(500)
+
+    share_url = f"http://127.0.0.1:5000/s/{token}"
+
+    return render_template(
+        "share_result.html",
+        document=document,
+        share_url=share_url,
+        public_id=public_id,
+        recipient=values["recipient"],
+        purpose=values["purpose"],
+        expires_at=values["expires_at"],
+        max_views=values["max_views"],
+        password_protected=(
+            values["password_hash"] is not None
+        )
+    )
+
+
+@app.after_request
+def protect_sharing_response(response):
+
+    if request.endpoint == "share_document":
+
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+
+    return response
 
 # Protected owner document preview
 @app.route("/document/<int:document_id>/preview")
