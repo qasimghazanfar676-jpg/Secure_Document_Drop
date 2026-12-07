@@ -108,3 +108,48 @@ def get_link_status(link, now: str) -> str:
         return "Used up"
 
     return "Active"
+def find_link_by_token(db, token: str):
+
+    return db.execute(
+        """
+        SELECT
+            l.*,
+            d.owner_id,
+            d.stored_name,
+            d.mime,
+            d.size_bytes
+        FROM links AS l
+        JOIN documents AS d
+            ON d.id = l.document_id
+        WHERE l.token_hash = ?
+        """,
+        (hash_token(token),)
+    ).fetchone()
+
+
+def claim_link_view(db, link_id: int, now: str) -> bool:
+
+    cursor = db.execute(
+        """
+        UPDATE links
+        SET view_count = view_count + 1
+        WHERE id = ?
+          AND view_count < max_views
+          AND revoked = 0
+          AND expires_at > ?
+          AND password_hash IS NULL
+        """,
+        (link_id, now)
+    )
+
+    db.commit()
+
+    return cursor.rowcount == 1
+
+
+def get_link_audit_detail(link) -> str:
+
+    return (
+        f"document_id={link['document_id']}; "
+        f"owner_id={link['owner_id']}"
+    )
