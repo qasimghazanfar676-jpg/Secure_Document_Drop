@@ -1,6 +1,7 @@
 import os
 import io
 import click
+import logging
 from werkzeug.datastructures import FileStorage
 from flask import (
     Flask, render_template, session,
@@ -29,11 +30,29 @@ from links import (
     validate_link_form,
     get_link_status
 )
+from watermark import apply_watermark
+
+from links import (
+    find_link_by_token,
+    claim_link_view,
+    get_link_audit_detail
+)
 # Load environment variables from the .env file
 load_dotenv()
 
 # Create the Flask application
 app = Flask(__name__)
+
+class RecipientAccessLogFilter(logging.Filter):
+
+    def filter(self, record):
+
+        return "/s/" not in record.getMessage()
+
+
+logging.getLogger("werkzeug").addFilter(
+    RecipientAccessLogFilter()
+)
 
 # Retrieve the session signing key
 secret_key = os.getenv("SECRET_KEY")
@@ -432,6 +451,182 @@ def protect_sharing_response(response):
         response.headers["X-Frame-Options"] = "DENY"
 
     return response
+@app.route("/s/<token>", methods=["GET"])
+def recipient_access(token):
+
+    # HEAD requests must not consume document views.
+    if request.method != "GET":
+        abort(405)
+
+    db = get_db()
+
+    link = find_link_by_token(db, token)
+
+    # Unknown sharing link.
+    if link is None:
+
+        log_event(
+            None,
+            "FAILED",
+            client_ip(),
+            detail="unknown token"
+        )
+
+        abort(404)
+
+    audit_detail = get_link_audit_detail(link)
+
+    # Reject expired, revoked and exhausted links.
+    if get_link_status(link, utcnow_str()) != "Active":
+
+        log_event(
+            link["id"],
+            "FAILED",
+            client_ip(),
+            detail=f"{audit_detail}; reason=unavailable link"
+        )
+
+        abort(410)
+
+    # Password handling will be implemented in W2-T3.
+    # Protected links must remain inaccessible until then.
+    if link["password_hash"] is not None:
+
+        abort(403)
+
+    # Atomically reserve one available view.
+    if not claim_link_view(
+        db,
+        link["id"],
+        utcnow_str()
+    ):
+
+        log_event(
+            link["id"],
+            "FAILED",
+            client_ip(),
+            detail=f"{audit_detail}; reason=view claim rejected"
+        )
+
+        abort(410)
+
+    try:
+
+        data = load_decrypted(
+            link["stored_name"]
+        )
+
+        if len(data) != link["size_bytes"]:
+
+            raise RuntimeError(
+                "Document size mismatch"
+            )
+
+        info = {
+            "purpose": link["purpose"],
+            "recipient": link["recipient"],
+            "link_public_id": link["public_id"],
+            "viewed_at": utcnow_str(),
+            "ip": client_ip()
+        }
+
+        watermarked_data, output_mime = apply_watermark(
+            data,
+            link["mime"],
+            info
+        )
+
+        if (
+            output_mime != "image/png"
+            or not isinstance(watermarked_data, bytes)
+            or not watermarked_data.startswith(
+                b"\x89PNG\r\n\x1a\n"
+            )
+            or watermarked_data == data
+        ):
+
+            raise RuntimeError(
+                "Invalid watermark output"
+            )
+
+        log_event(
+            link["id"],
+            "VIEW",
+            client_ip(),
+            detail=audit_detail
+        )
+
+    except Exception:
+
+        db.rollback()
+
+        app.logger.error(
+            "Recipient document processing failed"
+        )
+
+        try:
+
+            log_event(
+                link["id"],
+                "FAILED",
+                client_ip(),
+                detail=(
+                    f"{audit_detail}; "
+                    "reason=document processing failure"
+                )
+            )
+
+        except Exception:
+
+            db.rollback()
+
+            app.logger.error(
+                "Recipient failure audit could not be recorded"
+            )
+
+        abort(500)
+
+    response = Response(
+        watermarked_data,
+        mimetype=output_mime
+    )
+
+    response.headers["Content-Disposition"] = "inline"
+
+    return response
+@app.after_request
+def protect_recipient_response(response):
+
+    if request.endpoint == "recipient_access":
+
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+
+        if (
+            response.status_code == 200
+            and response.mimetype == "image/png"
+        ):
+
+            response.headers["Content-Security-Policy"] = (
+                "sandbox; default-src 'none'; "
+                "frame-ancestors 'none'; "
+                "base-uri 'none'"
+            )
+
+        else:
+
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; "
+                "style-src 'self'; "
+                "frame-ancestors 'none'; "
+                "base-uri 'none'; "
+                "form-action 'self'"
+            )
+
+    return response
 
 # Protected owner document preview
 @app.route("/document/<int:document_id>/preview")
@@ -519,6 +714,17 @@ def protect_preview_response(response):
 
     return response
 # Generic HTTP error handlers
+@app.errorhandler(410)
+def link_unavailable(error):
+
+    return render_template(
+        "error.html",
+        code=410,
+        heading="Link Unavailable",
+        message=(
+            "This sharing link is no longer available."
+        )
+    ), 410
 
 @app.errorhandler(403)
 def forbidden(error):
