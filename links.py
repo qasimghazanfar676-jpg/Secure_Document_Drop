@@ -131,7 +131,8 @@ def claim_link_view(
     db,
     link_id: int,
     now: str,
-    expected_password_hash: str | None = None
+    expected_password_hash: str | None = None,
+    expected_token_hash: str | None = None
 ) -> bool:
 
     cursor = db.execute(
@@ -143,18 +144,19 @@ def claim_link_view(
           AND revoked = 0
           AND expires_at > ?
           AND password_hash IS ?
+          AND token_hash = ?
         """,
         (
             link_id,
             now,
-            expected_password_hash
+            expected_password_hash,
+            expected_token_hash
         )
     )
 
     db.commit()
 
     return cursor.rowcount == 1
-
 def get_link_audit_detail(link) -> str:
 
     return (

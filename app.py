@@ -244,14 +244,260 @@ def get_owned_document(document_id):
         """,
         (document_id, session.get("user_id"))
     ).fetchone()
+
+
 def get_owned_document_or_404(doc_id):
-
     document = get_owned_document(doc_id)
-
     if document is None:
         abort(404)
-
     return document
+
+
+def get_owned_link_or_404(link_id: int):
+
+    link = get_db().execute(
+        """
+        SELECT l.*, d.owner_id, d.original_name
+        FROM links AS l
+        JOIN documents AS d
+            ON d.id = l.document_id
+        WHERE l.id = ?
+          AND d.owner_id = ?
+        """,
+        (
+            link_id,
+            session.get("user_id")
+        )
+    ).fetchone()
+
+    if link is None:
+        abort(404)
+
+    return link
+
+
+@app.route(
+    "/links/<int:link_id>/revoke",
+    methods=["POST"]
+)
+@login_required
+def revoke_link(link_id):
+
+    db = get_db()
+
+    try:
+
+        db.execute("BEGIN IMMEDIATE")
+
+        link = get_owned_link_or_404(link_id)
+
+        document_id = link["document_id"]
+
+        if link["revoked"]:
+
+            db.rollback()
+
+            flash(
+                "This sharing link is already revoked.",
+                "success"
+            )
+
+            return redirect(
+                url_for(
+                    "share_document",
+                    doc_id=document_id
+                )
+            )
+
+        db.execute(
+            """
+            UPDATE links
+            SET revoked = 1
+            WHERE id = ?
+            """,
+            (link_id,)
+        )
+
+        log_event(
+            link_id,
+            "REVOKE",
+            client_ip(),
+            detail=get_link_audit_detail(link)
+        )
+
+    except Exception as error:
+
+        db.rollback()
+
+        if getattr(error, "code", None) == 404:
+            raise
+
+        app.logger.error("Link revocation failed")
+
+        abort(500)
+
+    flash(
+        "Sharing link revoked successfully.",
+        "success"
+    )
+
+    return redirect(
+        url_for(
+            "share_document",
+            doc_id=document_id
+        )
+    )
+
+
+@app.route(
+    "/documents/<int:doc_id>/delete",
+    methods=["GET", "POST"]
+)
+@login_required
+def delete_document(doc_id):
+
+    db = get_db()
+
+    document = get_owned_document_or_404(doc_id)
+
+    if request.method == "GET":
+
+        link_count = db.execute(
+            """
+            SELECT COUNT(*) AS total
+            FROM links
+            WHERE document_id = ?
+            """,
+            (doc_id,)
+        ).fetchone()["total"]
+
+        return render_template(
+            "delete_confirm.html",
+            document=document,
+            link_count=link_count
+        )
+
+    if request.method != "POST":
+        abort(405)
+
+    if request.form.get("confirm") != "yes":
+
+        flash(
+            "Document deletion must be confirmed.",
+            "error"
+        )
+
+        return redirect(
+            url_for(
+                "delete_document",
+                doc_id=doc_id
+            )
+        )
+
+    try:
+
+        db.execute("BEGIN IMMEDIATE")
+
+        document = get_owned_document_or_404(doc_id)
+
+        stored_name = document["stored_name"]
+
+        audit_detail = (
+            f"document_id={doc_id}; "
+            f"owner_id={document['owner_id']}"
+        )
+
+        # Remove sharing links before their parent document.
+        db.execute(
+            """
+            DELETE FROM links
+            WHERE document_id = ?
+            """,
+            (doc_id,)
+        )
+
+        db.execute(
+            """
+            DELETE FROM documents
+            WHERE id = ?
+              AND owner_id = ?
+            """,
+            (
+                doc_id,
+                session["user_id"]
+            )
+        )
+
+        # Invalidate access before removing encrypted storage.
+        db.commit()
+
+    except Exception as error:
+
+        db.rollback()
+
+        if getattr(error, "code", None) == 404:
+            raise
+
+        app.logger.error(
+            "Document database deletion failed"
+        )
+
+        abort(500)
+
+    try:
+
+        delete_file(stored_name)
+
+    except Exception:
+
+        app.logger.error(
+            "Encrypted storage cleanup failed for document ID %s",
+            doc_id
+        )
+
+        try:
+
+            log_event(
+                None,
+                "FAILED",
+                client_ip(),
+                detail=(
+                    f"{audit_detail}; "
+                    "reason=storage cleanup failure"
+                )
+            )
+
+        except Exception:
+
+            db.rollback()
+
+        abort(500)
+
+    try:
+
+        log_event(
+            None,
+            "DELETE",
+            client_ip(),
+            detail=audit_detail
+        )
+
+    except Exception:
+
+        db.rollback()
+
+        app.logger.error(
+            "Document deletion audit failed"
+        )
+
+        abort(500)
+
+    flash(
+        "Document and associated sharing links deleted.",
+        "success"
+    )
+
+    return redirect(url_for("dashboard"))
 
 
 @app.route(
@@ -535,7 +781,8 @@ def recipient_access(token):
         db,
         link["id"],
         utcnow_str(),
-        expected_password_hash=password_hash
+        expected_password_hash=password_hash,
+        expected_token_hash=link["token_hash"]
     ):
 
         log_event(
@@ -545,7 +792,7 @@ def recipient_access(token):
             detail=f"{audit_detail}; reason=view claim rejected"
         )
 
-        abort(410) 
+        abort(410)
     try:
 
         data = load_decrypted(

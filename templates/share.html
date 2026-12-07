@@ -11,7 +11,7 @@
     <h1>Secure Document Sharing</h1>
 
     <p class="text-muted">
-        Create a restricted access link for
+        Create and manage restricted access links for
         {{ document.original_name }}.
     </p>
 
@@ -28,6 +28,7 @@
                    value="{{ form_nonce }}">
 
             <div class="form-group">
+
                 <label for="recipient">
                     Recipient Name
                 </label>
@@ -37,42 +38,67 @@
                        name="recipient"
                        maxlength="60"
                        required>
+
             </div>
 
             <div class="form-group">
-                <label for="purpose">Purpose</label>
+
+                <label for="purpose">
+                    Purpose
+                </label>
 
                 <select id="purpose"
                         name="purpose"
                         required>
 
-                    <option value="">Select purpose</option>
+                    <option value="">
+                        Select purpose
+                    </option>
 
                     {% for purpose in purposes %}
+
                         <option value="{{ purpose }}">
                             {{ purpose }}
                         </option>
+
                     {% endfor %}
 
                 </select>
+
             </div>
 
             <div class="form-group">
-                <label for="expiry">Link Expiry</label>
+
+                <label for="expiry">
+                    Link Expiry
+                </label>
 
                 <select id="expiry"
                         name="expiry"
                         required>
 
-                    <option value="1">1 hour</option>
-                    <option value="24">24 hours</option>
-                    <option value="48">48 hours</option>
-                    <option value="168">7 days</option>
+                    <option value="1">
+                        1 hour
+                    </option>
+
+                    <option value="24">
+                        24 hours
+                    </option>
+
+                    <option value="48">
+                        48 hours
+                    </option>
+
+                    <option value="168">
+                        7 days
+                    </option>
 
                 </select>
+
             </div>
 
             <div class="form-group">
+
                 <label for="max_views">
                     Maximum Views
                 </label>
@@ -81,10 +107,16 @@
                         name="max_views"
                         required>
 
-                    <option value="1">1 view</option>
-                    <option value="2">2 views</option>
+                    <option value="1">
+                        1 view
+                    </option>
+
+                    <option value="2">
+                        2 views
+                    </option>
 
                 </select>
+
             </div>
 
             <div class="form-group">
@@ -106,7 +138,8 @@
 
             </div>
 
-            <button type="submit" class="btn">
+            <button type="submit"
+                    class="btn btn-primary">
                 Generate Secure Link
             </button>
 
@@ -118,55 +151,107 @@
 
         <h2>Existing Sharing Links</h2>
 
+        <p class="text-muted">
+            Monitor your sharing links and revoke access
+            whenever necessary.
+        </p>
+
         {% if links %}
 
-        <div class="table-wrapper">
+            <div class="document-table-wrapper">
 
-            <table>
+                <table class="document-table">
 
-                <thead>
-                    <tr>
-                        <th>Link ID</th>
-                        <th>Recipient</th>
-                        <th>Purpose</th>
-                        <th>Expires (UTC)</th>
-                        <th>Views</th>
-                        <th>Password</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
+                    <thead>
 
-                <tbody>
+                        <tr>
+                            <th>Link ID</th>
+                            <th>Recipient</th>
+                            <th>Purpose</th>
+                            <th>Expires (UTC)</th>
+                            <th>Views</th>
+                            <th>Password</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
 
-                {% for link in links %}
+                    </thead>
 
-                    <tr>
-                        <td>{{ link.public_id }}</td>
-                        <td>{{ link.recipient }}</td>
-                        <td>{{ link.purpose }}</td>
-                        <td>{{ link.expires_at }}</td>
-                        <td>
-                            {{ link.view_count }}/{{ link.max_views }}
-                        </td>
-                        <td>
-                            {{ "Yes" if link.password_protected
-                               else "No" }}
-                        </td>
-                        <td>
-                            <span class="link-status
-                                status-{{ link.status|lower|replace(' ', '-') }}">
-                                {{ link.status }}
-                            </span>
-                        </td>
-                    </tr>
+                    <tbody>
 
-                {% endfor %}
+                        {% for link in links %}
 
-                </tbody>
+                            <tr>
 
-            </table>
+                                <td>
+                                    {{ link.public_id }}
+                                </td>
 
-        </div>
+                                <td>
+                                    {{ link.recipient }}
+                                </td>
+
+                                <td>
+                                    {{ link.purpose }}
+                                </td>
+
+                                <td>
+                                    {{ link.expires_at }}
+                                </td>
+
+                                <td>
+                                    {{ link.view_count }}/{{ link.max_views }}
+                                </td>
+
+                                <td>
+                                    {{ "Yes" if link.password_protected else "No" }}
+                                </td>
+
+                                <td>
+
+                                    <span class="link-status status-{{ link.status | lower | replace(' ', '-') }}">
+                                        {{ link.status }}
+                                    </span>
+
+                                </td>
+
+                                <td>
+
+                                    {% if link.status == "Active" %}
+
+                                        <form method="POST"
+                                              action="{{ url_for('revoke_link',
+                                                                 link_id=link.id) }}"
+                                              class="inline-form">
+
+                                            {% include "_csrf.html" %}
+
+                                            <button type="submit"
+                                                    class="btn btn-danger">
+                                                Revoke
+                                            </button>
+
+                                        </form>
+
+                                    {% else %}
+
+                                        <span class="text-muted">
+                                            No action required
+                                        </span>
+
+                                    {% endif %}
+
+                                </td>
+
+                            </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
 
         {% else %}
 
@@ -178,7 +263,8 @@
 
     </div>
 
-    <a href="{{ url_for('dashboard') }}" class="btn">
+    <a href="{{ url_for('dashboard') }}"
+       class="btn btn-primary">
         Back to Dashboard
     </a>
 
