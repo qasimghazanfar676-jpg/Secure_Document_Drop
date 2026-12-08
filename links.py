@@ -1,5 +1,7 @@
 import hashlib
 import secrets
+import re
+import unicodedata
 
 from datetime import datetime, timedelta, timezone
 
@@ -64,11 +66,25 @@ def validate_link_form(form):
     if purpose not in PURPOSES:
         raise ValueError("Invalid sharing purpose.")
 
+    custom_purpose = form.get("custom_purpose", "")
+    if purpose == "Other":
+        # Match the watermark module's normalization and reject invisible controls.
+        normalized = unicodedata.normalize("NFKC", custom_purpose)
+        invalid_categories = {"Cf", "Cc", "Cs", "Co", "Cn", "Zl", "Zp"}
+        if any(unicodedata.category(char) in invalid_categories
+               for char in normalized):
+            raise ValueError("Custom purpose contains invalid characters.")
+        purpose = " ".join(normalized.split())
+        if not 1 <= len(purpose) <= 60 or len(custom_purpose) > 60:
+            raise ValueError("Custom purpose must contain 1 to 60 characters.")
+    elif custom_purpose.strip():
+        raise ValueError("Select Other to enter a custom purpose.")
+
     if expiry not in EXPIRY_OPTIONS:
         raise ValueError("Invalid expiry duration.")
 
-    if max_views not in ("1", "2"):
-        raise ValueError("Maximum views must be 1 or 2.")
+    if not re.fullmatch(r"(?:[1-9][0-9]?|100)", max_views):
+        raise ValueError("Maximum views must be a whole number from 1 to 100.")
 
     password_hash = None
 

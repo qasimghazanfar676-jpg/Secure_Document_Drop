@@ -19,7 +19,8 @@ from crypto_store import (
     load_decrypted,
     TamperedFileError
 )
-from audit import log_event
+from audit import log_event, get_owner_audit_logs
+from ratelimit import limiter, init_limiter
 import sqlite3
 import secrets
 
@@ -79,6 +80,7 @@ app.config["DATABASE_PATH"] = os.getenv(
 app.teardown_appcontext(close_db)
 # Register authentication routes
 app.register_blueprint(auth_bp)
+init_limiter(app)
 
 
 # Register a database initialization command
@@ -699,6 +701,7 @@ def protect_sharing_response(response):
 
     return response
 @app.route("/s/<token>", methods=["GET", "POST"])
+@limiter.limit("20 per minute", per_method=False)
 def recipient_access(token):
 
     # HEAD requests must not consume views.
@@ -996,6 +999,45 @@ def protect_preview_response(response):
           )
 
     return response
+
+
+@app.route("/audit", methods=["GET"])
+@login_required
+def activity_log():
+    user = get_db().execute(
+        "SELECT id FROM users WHERE id = ?",
+        (session.get("user_id"),)
+    ).fetchone()
+    if user is None:
+        session.clear()
+        return redirect(url_for("auth.login"))
+
+    return render_template(
+        "audit.html", logs=get_owner_audit_logs(user["id"])
+    )
+
+
+@app.after_request
+def protect_audit_response(response):
+    if request.endpoint == "activity_log" or response.status_code == 429:
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+    return response
+
+
+@app.errorhandler(429)
+def too_many_requests(error):
+    return render_template(
+        "error.html",
+        code=429,
+        heading="Too Many Requests",
+        message="Too many requests. Please try again later."
+    ), 429
+
+
 # Generic HTTP error handlers
 @app.errorhandler(410)
 def link_unavailable(error):

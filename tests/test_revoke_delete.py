@@ -18,6 +18,10 @@ from links import generate_token, hash_token
 class TestRevokeDelete(unittest.TestCase):
 
     def setUp(self):
+        from ratelimit import limiter
+        limiter.reset()
+        self.addCleanup(limiter.reset)
+
 
         self.temp = tempfile.TemporaryDirectory()
 

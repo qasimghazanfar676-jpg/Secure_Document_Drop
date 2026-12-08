@@ -57,7 +57,8 @@
 
                     {% for purpose in purposes %}
 
-                        <option value="{{ purpose }}">
+                        <option value="{{ purpose }}"
+                                {% if request.form.get('purpose') == purpose %}selected{% endif %}>
                             {{ purpose }}
                         </option>
 
@@ -65,6 +66,14 @@
 
                 </select>
 
+            </div>
+
+            <div class="form-group" id="custom-purpose-group">
+                <label for="custom_purpose">Custom Purpose</label>
+                <input type="text" id="custom_purpose" name="custom_purpose"
+                       maxlength="60" placeholder="e.g. Scholarship verification"
+                       value="{{ request.form.get('custom_purpose', '') }}">
+                <p class="text-muted">Select Other to enter your own purpose (1–60 characters).</p>
             </div>
 
             <div class="form-group">
@@ -103,19 +112,10 @@
                     Maximum Views
                 </label>
 
-                <select id="max_views"
-                        name="max_views"
-                        required>
-
-                    <option value="1">
-                        1 view
-                    </option>
-
-                    <option value="2">
-                        2 views
-                    </option>
-
-                </select>
+                <input type="number" id="max_views" name="max_views"
+                       min="1" max="100" step="1" required
+                       value="{{ request.form.get('max_views', '1') }}">
+                <p class="text-muted">Choose a maximum of 1–100 successful views.</p>
 
             </div>
 
@@ -160,7 +160,7 @@
 
             <div class="document-table-wrapper">
 
-                <table class="document-table">
+                <table class="document-table sharing-table">
 
                     <thead>
 
@@ -269,5 +269,6 @@
     </a>
 
 </section>
+<script src="{{ url_for('static', filename='share.js') }}" defer></script>
 
 {% endblock %}

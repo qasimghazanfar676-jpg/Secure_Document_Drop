@@ -21,6 +21,10 @@ from links import generate_token, hash_token
 class TestSecureLinks(unittest.TestCase):
 
     def setUp(self):
+        from ratelimit import limiter
+        limiter.reset()
+        self.addCleanup(limiter.reset)
+
 
         self.temp = tempfile.TemporaryDirectory()
 
@@ -240,7 +244,20 @@ class TestSecureLinks(unittest.TestCase):
             {"recipient": "A" * 61},
             {"purpose": "Unknown"},
             {"expiry": "99999"},
-            {"max_views": "3"},
+            {"max_views": "0"},
+            {"max_views": "101"},
+            {"max_views": "-1"},
+            {"max_views": "1.5"},
+            {"max_views": "1e2"},
+            {"max_views": ""},
+            {"max_views": "9" * 1000},
+            {"purpose": "Other"},
+            {"purpose": "Other", "custom_purpose": "   "},
+            {"purpose": "Other", "custom_purpose": "A" * 61},
+            {"purpose": "Other", "custom_purpose": "A\u202eB"},
+            {"purpose": "Other", "custom_purpose": "\u200b"},
+            {"purpose": "Other", "custom_purpose": "\ufb03" * 21},
+            {"purpose": "University admission", "custom_purpose": "Unexpected"},
             {"password": "123"},
             {"password": "A" * 73}
         ]
@@ -257,6 +274,26 @@ class TestSecureLinks(unittest.TestCase):
                 )
 
         self.assertEqual(len(self.get_links()), 0)
+
+    def test_custom_purpose_and_extended_views(self):
+        response = self.submit(purpose="Other", custom_purpose="  Scholarship verification  ", max_views="5")
+        self.assertEqual(response.status_code, 200)
+        row = self.get_links()[0]
+        self.assertEqual(row["purpose"], "Scholarship verification")
+        self.assertEqual(row["max_views"], 5)
+        self.assertIn(b"Scholarship verification", response.data)
+        self.assertIn(b"Scholarship verification", self.client.get(self.url).data)
+
+    def test_upper_bound_and_custom_purpose_escaping(self):
+        purpose = "<script>alert(1)</script>"
+        response = self.submit(purpose="Other", custom_purpose=purpose, max_views="100")
+        self.assertEqual(response.status_code, 200)
+        row = self.get_links()[0]
+        self.assertEqual(row["purpose"], purpose)
+        self.assertEqual(row["max_views"], 100)
+        for page in (response, self.client.get(self.url)):
+            self.assertNotIn(purpose.encode(), page.data)
+            self.assertIn(b"&lt;script&gt;", page.data)
 
     def test_ownership(self):
 
