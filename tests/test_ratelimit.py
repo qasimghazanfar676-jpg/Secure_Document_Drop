@@ -1,5 +1,5 @@
 """W2-P2-T2: rate limiting and account lockout (isolated temp databases, synthetic data)."""
-
+from contextlib import closing
 import os
 import sqlite3
 import tempfile
@@ -175,10 +175,9 @@ class LockoutTests(LockoutBase):
 
         def worker():
             try:
-                con = sqlite3.connect(self.path, timeout=30)
-                ratelimit.register_failure(con, self.alice)
-                con.close()
-            except Exception as exc:  # pragma: no cover - reported below
+                with closing(sqlite3.connect(self.path, timeout=30)) as con:
+                    ratelimit.register_failure(con, self.alice)
+            except Exception as exc:
                 errors.append(exc)
 
         threads = [threading.Thread(target=worker) for _ in range(12)]
@@ -196,10 +195,9 @@ class LockoutTests(LockoutBase):
 
         def worker():
             try:
-                con = sqlite3.connect(self.path, timeout=30)
-                ratelimit.register_failure(con, self.alice)
-                con.close()
-            except Exception as exc:  # pragma: no cover
+                with closing(sqlite3.connect(self.path, timeout=30)) as con:
+                    ratelimit.register_failure(con, self.alice)
+            except Exception as exc:
                 errors.append(exc)
 
         threads = [threading.Thread(target=worker) for _ in range(4)]
@@ -246,11 +244,12 @@ class IsLockedTests(unittest.TestCase):
                 self.assertTrue(ratelimit.is_locked({"locked_until": bad}))
 
     def test_accepts_a_sqlite_row(self):
-        con = sqlite3.connect(":memory:")
-        con.row_factory = sqlite3.Row
-        row = con.execute("SELECT '2999-01-01 00:00:00' AS locked_until").fetchone()
-        self.assertTrue(ratelimit.is_locked(row))
-
+        with closing(sqlite3.connect(":memory:")) as con:
+            con.row_factory = sqlite3.Row
+            row = con.execute(
+                "SELECT '2999-01-01 00:00:00' AS locked_until"
+            ).fetchone()
+            self.assertTrue(ratelimit.is_locked(row))
 
 class LimiterTests(unittest.TestCase):
     def setUp(self):

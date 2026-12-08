@@ -15,6 +15,8 @@ from markupsafe import escape
 
 from app import app
 from db import init_db, get_db
+from contextlib import closing
+from werkzeug.test import EnvironBuilder
 
 
 class Week1IntegrationTests(unittest.TestCase):
@@ -112,14 +114,19 @@ class Week1IntegrationTests(unittest.TestCase):
         return buffer.getvalue()
 
     def upload(self, client, name, data):
+        with closing(io.BytesIO(data)) as stream:
+            with closing(EnvironBuilder(
+                path="/upload",
+                method="POST",
+                data={
+                    "document": (stream, name)
+                },
+                content_type="multipart/form-data"
+            )) as builder:
+                environ = builder.get_environ()
 
-        return client.post(
-            "/upload",
-            data={
-                "document": (io.BytesIO(data), name)
-            },
-            content_type="multipart/form-data"
-        )
+                with closing(environ["wsgi.input"]):
+                    return client.open(environ, buffered=True)
 
     def rows(self, table):
 
