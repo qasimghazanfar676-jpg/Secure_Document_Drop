@@ -20,6 +20,10 @@ from db import init_db, get_db
 class Week1IntegrationTests(unittest.TestCase):
 
     def setUp(self):
+        from ratelimit import limiter
+        limiter.reset()
+        self.addCleanup(limiter.reset)
+
 
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

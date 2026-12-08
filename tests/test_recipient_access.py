@@ -22,6 +22,10 @@ from links import generate_token, hash_token, claim_link_view
 class TestRecipientAccess(unittest.TestCase):
 
     def setUp(self):
+        from ratelimit import limiter
+        limiter.reset()
+        self.addCleanup(limiter.reset)
+
 
         self.temp = tempfile.TemporaryDirectory()
 
