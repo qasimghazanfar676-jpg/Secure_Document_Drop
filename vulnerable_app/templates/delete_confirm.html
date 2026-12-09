@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}
+    Delete Document | Secure Document Drop
+{% endblock %}
+
+{% block content %}
+
+<section>
+
+    <h1>Delete Document</h1>
+
+    <div class="card">
+
+        <h2>Confirm Permanent Deletion</h2>
+
+        <div class="danger-notice">
+
+            This action is irreversible.
+
+            The encrypted document and all associated
+            sharing links will be permanently deleted.
+
+        </div>
+
+        <p>
+            <strong>Document:</strong>
+            {{ document.original_name }}
+        </p>
+
+        <p>
+            <strong>Associated sharing links:</strong>
+            {{ link_count }}
+        </p>
+
+        <p class="text-muted">
+            Existing audit history will be preserved.
+        </p>
+
+        <form method="POST">
+
+            {% include "_csrf.html" %}
+
+            <div class="confirmation-field">
+
+                <input type="checkbox"
+                       id="confirm"
+                       name="confirm"
+                       value="yes"
+                       required>
+
+                <label for="confirm">
+                    I understand that this document
+                    will be permanently deleted.
+                </label>
+
+            </div>
+
+            <div class="document-actions">
+
+                <button type="submit"
+                        class="btn btn-danger">
+
+                    Permanently Delete
+
+                </button>
+
+                <a href="{{ url_for('dashboard') }}"
+                   class="btn btn-primary">
+
+                    Cancel
+
+                </a>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</section>
+
+{% endblock %}

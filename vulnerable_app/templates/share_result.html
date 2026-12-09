@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}
+    Link Created | Secure Document Drop
+{% endblock %}
+
+{% block content %}
+
+<section>
+
+    <h1>Secure Link Created</h1>
+
+    <div class="card">
+
+        <h2>Your Sharing Link</h2>
+
+        <p class="text-muted">
+            Copy this link now. It cannot be retrieved
+            from your dashboard later.
+        </p>
+
+        <div class="form-group">
+
+            <label for="share-url">
+                Access URL
+            </label>
+
+            <input id="share-url"
+                   class="share-url"
+                   type="text"
+                   value="{{ share_url }}"
+                   readonly
+                   autocomplete="off"
+                   spellcheck="false">
+
+        </div>
+
+        <p><strong>Link ID:</strong> {{ public_id }}</p>
+
+        <p><strong>Document:</strong>
+            {{ document.original_name }}
+        </p>
+
+        <p><strong>Recipient:</strong> {{ recipient }}</p>
+
+        <p><strong>Purpose:</strong> {{ purpose }}</p>
+
+        <p><strong>Expires (UTC):</strong>
+            {{ expires_at }}
+        </p>
+
+        <p><strong>Maximum Views:</strong>
+            {{ max_views }}
+        </p>
+
+        <p><strong>Password Protected:</strong>
+            {{ "Yes" if password_protected else "No" }}
+        </p>
+
+        <a href="{{ url_for('share_document',
+                            doc_id=document.id) }}"
+           class="btn">
+
+            Manage Sharing Links
+
+        </a>
+
+        <a href="{{ url_for('dashboard') }}"
+           class="btn">
+
+            Dashboard
+
+        </a>
+
+    </div>
+
+</section>
+
+{% endblock %}
