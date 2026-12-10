@@ -371,4 +371,3 @@ class Week2BaselineIntegrationTests(IsolationBase):
 
 if __name__ == "__main__":
     unittest.main()
-    
