@@ -1,4 +1,3 @@
-
 /* Global design variables */
 
 :root {
@@ -504,4 +503,148 @@ input[type="file"]::file-selector-button:hover {
     font-size: 0.85rem;
     font-weight: 600;
     white-space: nowrap;
+}
+/* Week 2 secure sharing interface */
+
+.form-group select {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #e2e8f0;
+    font: inherit;
+    margin-top: 6px;
+}
+
+.form-group select:focus {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+
+.share-url {
+    font-family: monospace;
+    color: #38bdf8;
+}
+
+.link-status {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.status-active {
+    background: #14532d;
+    color: #bbf7d0;
+}
+
+.status-expired {
+    background: #78350f;
+    color: #fde68a;
+}
+
+.status-used-up {
+    background: #334155;
+    color: #cbd5e1;
+}
+
+.status-revoked {
+    background: #7f1d1d;
+    color: #fecaca;
+}
+.document-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.document-actions .btn {
+    white-space: nowrap;
+}
+.password-error {
+    padding: 12px;
+    margin: 12px 0;
+    background: #7f1d1d;
+    color: #fecaca;
+    border: 1px solid #991b1b;
+    border-radius: 8px;
+}
+/* Week 2 document management */
+
+.btn-danger {
+    background: #b91c1c;
+    color: #ffffff;
+    border: 1px solid #dc2626;
+}
+
+.btn-danger:hover {
+    background: #991b1b;
+    color: #ffffff;
+}
+
+.danger-notice {
+    background: #450a0a;
+    border: 1px solid #991b1b;
+    border-radius: 8px;
+    color: #fecaca;
+    padding: 16px;
+    margin: 16px 0;
+    line-height: 1.6;
+}
+
+.confirmation-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 20px 0;
+}
+
+.confirmation-field input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    accent-color: #dc2626;
+}
+
+.confirmation-field label {
+    margin: 0;
+    cursor: pointer;
+}
+
+/* Week 2: prevent cramped sharing-table columns. */
+.document-table-wrapper {
+    overflow-x: auto;
+}
+.document-table.sharing-table {
+    min-width: 880px;
+    table-layout: auto;
+}
+.sharing-table th {
+    white-space: nowrap;
+    word-break: normal;
+    overflow-wrap: normal;
+}
+.sharing-table td {
+    word-break: normal;
+    overflow-wrap: normal;
+}
+.sharing-table td:first-child,
+.sharing-table td:nth-child(5),
+.sharing-table td:nth-child(6),
+.sharing-table td:nth-child(7) {
+    white-space: nowrap;
+}
+.sharing-table td:nth-child(2) {
+    max-width: 220px;
+    overflow-wrap: anywhere;
+}
+
+/* Allow custom purpose text to wrap without widening the sharing table. */
+.sharing-table td:nth-child(3) {
+    max-width: 260px;
+    overflow-wrap: anywhere;
 }

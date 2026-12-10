@@ -55,7 +55,9 @@ def load_own_keys():
             f"SECRET_KEY={secrets.token_hex(32)}\nDOC_KEY={secrets.token_hex(32)}\n",
             encoding="utf-8",
         )
-    values = dotenv_values(ENV_FILE)
+    # interpolate=False: a ${NAME} reference in this .env must stay literal text. With interpolation
+    # python-dotenv would expand it from the inherited environment and leak the secure app's keys in.
+    values = dotenv_values(ENV_FILE, interpolate=False)
     secret = values.get("SECRET_KEY") or ""
     doc = values.get("DOC_KEY") or ""
     if len(secret) < 32:
@@ -82,9 +84,14 @@ def build_app():
     os.chdir(HERE)
 
     import app as vulnerable_module
+    import audit
+    import auth
     import crypto_store
     import db
+    import links
+    import ratelimit
     import validation
+    import watermark
 
     flask_app = vulnerable_module.app
     flask_app.config["SECRET_KEY"] = secret
@@ -92,7 +99,8 @@ def build_app():
     flask_app.config["SESSION_COOKIE_NAME"] = COOKIE_NAME   # set before the first request
 
     problems = []
-    for module in (vulnerable_module, crypto_store, db, validation):
+    for module in (vulnerable_module, auth, audit, crypto_store, db, links, ratelimit,
+                   validation, watermark):
         if Path(module.__file__).resolve().parent != HERE:
             problems.append(f"module {module.__name__} was loaded from outside the demo folder")
     if flask_app.config["SECRET_KEY"] != secret or flask_app.secret_key != secret:

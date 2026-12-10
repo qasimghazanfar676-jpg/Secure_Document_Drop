@@ -1,4 +1,3 @@
-
 import re
 import sqlite3
 import bcrypt
@@ -11,10 +10,14 @@ from flask import (
     redirect,
     url_for,
     flash,
-    session
+    session,
+    abort,
+    current_app
 )
 
-from db import get_db, utcnow_str
+from db import get_db, utcnow_str, client_ip
+from audit import log_event
+from ratelimit import limiter, is_locked, register_failure, reset_failures
 
 
 # Create the authentication blueprint
@@ -67,9 +70,10 @@ def login_required(view):
 
     return wrapped_view
 @auth_bp.route("/register", methods=["GET", "POST"])
+@limiter.limit("5 per minute", per_method=False)
 def register():
 
-    if request.method == "GET":
+    if request.method in ("GET", "HEAD"):
         return render_template("register.html")
 
     username = request.form.get("username", "").strip()
@@ -144,51 +148,64 @@ def register():
     return redirect(url_for("auth.login"))
 
 
-@auth_bp.route("/login", methods=["GET", "POST"])
-def login():
+def _reject_login():
+    # Global authentication events must not be attributed to document owners.
+    log_event(None, "FAILED", client_ip(), detail="login rejected")
+    flash("Invalid credentials, or the account is temporarily locked.", "error")
+    return render_template("login.html"), 401
 
-    if request.method == "GET":
+
+@auth_bp.route("/login", methods=["GET", "POST"])
+@limiter.limit("10 per minute", per_method=False)
+def login():
+    if request.method in ("GET", "HEAD"):
         return render_template("login.html")
 
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
-
+    session.clear()
     db = get_db()
 
-    # Retrieve the user using a parameterized query
-    user = db.execute(
-        "SELECT * FROM users WHERE username = ?",
-        (username,)
-    ).fetchone()
+    try:
+        user = db.execute(
+            "SELECT * FROM users WHERE username = ?", (username,)
+        ).fetchone()
 
-    # HOOK WEEK 2: Check account lockout status
+        if user is None or is_locked(user):
+            return _reject_login()
 
-    # Verify the supplied credentials
-    if user is None or not check_password(
-        password, user["password_hash"]
-    ):
+        if not check_password(password, user["password_hash"]):
+            # The helper atomically counts failures and commits its own update.
+            register_failure(db, user["id"])
+            return _reject_login()
 
-        # HOOK WEEK 2: Register failed attempts
-        # HOOK WEEK 2: Record failed login in audit log
+        # Serialize the final authorization decision against concurrent failures.
+        # bcrypt has already run, so the SQLite write reservation stays short.
+        db.execute("BEGIN IMMEDIATE")
+        fresh = db.execute(
+            "SELECT * FROM users WHERE id = ?", (user["id"],)
+        ).fetchone()
 
-        flash("Invalid username or password", "error")
+        if (fresh is None or fresh["password_hash"] != user["password_hash"]
+                or is_locked(fresh)):
+            db.rollback()
+            return _reject_login()
 
-        return render_template("login.html"), 401
+        # This helper commits the RELATED authorization transaction. There is
+        # no unrelated database work pending on this request's connection.
+        reset_failures(db, fresh["id"])
+        log_event(None, "LOGIN", client_ip(), detail="login successful")
 
-    # HOOK WEEK 2: Reset failed attempts
-    # HOOK WEEK 2: Record successful login
-    # HOOK WEEK 3: TOTP verification
+    except Exception:
+        db.rollback()
+        current_app.logger.error("Authentication processing failed")
+        abort(500)
 
-    # Session management will be implemented in Step 3
-
-    # Clear previous session data before authentication
-    session.clear()
-
-    # Store the authenticated user's ID
-    # Store the authenticated user's ID
-    session["user_id"] = user["id"]
-
+    # Week 3 will introduce the TOTP challenge before session establishment.
+    session["user_id"] = fresh["id"]
     return redirect(url_for("dashboard"))
+
+
 @auth_bp.route("/logout", methods=["POST"])
 def logout():
 
