@@ -38,9 +38,15 @@
             <h3>Sharing Links</h3>
 
             <p class="text-muted">
-                Secure link creation and management
-                will be available in Week 2.
+                Create and revoke secure sharing links with
+                expiration, view limits and optional password
+                protection.
             </p>
+
+            <a href="#your-documents"
+               class="btn btn-primary">
+                Manage Sharing
+            </a>
 
         </article>
 
@@ -49,15 +55,20 @@
             <h3>Activity Monitoring</h3>
 
             <p class="text-muted">
-                Upload events are recorded securely.
-                Activity monitoring will be available later.
+                Review the activity recorded for your documents
+                and sharing links.
             </p>
+
+            <a href="{{ url_for('activity_log') }}"
+               class="btn btn-primary">
+                View Activity Log
+            </a>
 
         </article>
 
     </div>
 
-    <div class="card">
+    <div class="card" id="your-documents">
 
         <h2>Your Documents</h2>
 
@@ -68,6 +79,7 @@
                 <table class="document-table">
 
                     <thead>
+
                         <tr>
                             <th>Document Name</th>
                             <th>Type</th>
@@ -76,6 +88,7 @@
                             <th>Status</th>
                             <th>Actions</th>
                         </tr>
+
                     </thead>
 
                     <tbody>
@@ -101,19 +114,40 @@
                                 </td>
 
                                 <td>
+
                                     <span class="encrypted-status">
                                         Encrypted
                                     </span>
+
                                 </td>
+
                                 <td>
-    <a href="{{ url_for('preview_document',
-                        document_id=document['id']) }}"
-       class="btn btn-primary"
-       target="_blank"
-       rel="noopener noreferrer">
-        Preview
-    </a>
-</td>
+
+                                    <div class="document-actions">
+
+                                        <a href="{{ url_for('preview_document',
+                                                    document_id=document['id']) }}"
+                                           class="btn btn-primary"
+                                           target="_blank"
+                                           rel="noopener noreferrer">
+                                            Preview
+                                        </a>
+
+                                        <a href="{{ url_for('share_document',
+                                                    doc_id=document['id']) }}"
+                                           class="btn btn-primary">
+                                            Share
+                                        </a>
+
+                                        <a href="{{ url_for('delete_document',
+                                                    doc_id=document['id']) }}"
+                                           class="btn btn-danger">
+                                            Delete
+                                        </a>
+
+                                    </div>
+
+                                </td>
 
                             </tr>
 

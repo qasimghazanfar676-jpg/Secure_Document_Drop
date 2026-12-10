@@ -12,6 +12,10 @@ and never put real documents or real passwords in it.
 - Configuration isolation: the keys are read and validated from `vulnerable_app/.env` only, and the database and
   upload paths are assigned unconditionally. Keys or paths already set in your shell or in the secure app's
   `.env` are ignored. The program refuses to start if its own configuration is missing or invalid.
+- No `.env` interpolation: the file is read with `dotenv_values(ENV_FILE, interpolate=False)`, so a `${NAME}`
+  reference stays literal text and can never pull a key from the inherited environment.
+- Module origin check: before the first request the runner verifies that `app`, `auth`, `audit`, `crypto_store`,
+  `db`, `links`, `ratelimit`, `validation` and `watermark` were all loaded from this folder.
 - Own session cookie, `vulnerable_session`. Browsers share cookies between ports on the same host, so the
   secure app (cookie `session`) and this copy must never use the same cookie name.
 - Synthetic test data only.
@@ -33,14 +37,21 @@ demo copy always selects its own configuration.
 
 ## Current state
 
-Baseline copy of the Week 1 application (the verified `main` commit recorded in the pull request).
+Baseline copy of the **Week 2** application (`week2-done`: Week 1 plus secure sharing links, link passwords,
+revocation and deletion, route authorization, watermarking, login/registration rate limiting, account lockout and
+audit logging). Compared with `week2-done` it differs only where the demo needs it:
+
+- `run_vulnerable.py`, the isolation checks and this README (demo-only files);
+- `templates/base.html`: the red "VULNERABLE DEMO COPY" banner and the `[VULNERABLE DEMO]` page-title suffix;
+- `app.py`: sharing URLs use port 5001 (`http://127.0.0.1:5001/s/<token>`) instead of 5000.
+
 It is **not weakened yet**. Weaknesses are added one attack at a time, with the secure version kept
 unchanged in the project root. The copy is refreshed from `week2-done` as the workplan requires.
 
 | Attack | Weakness to add in this copy | Owner | When |
 |---|---|---|---|
 | 1 SQL injection | string-built SQL in login | Person 1 | Week 3 |
-| 2 Brute force and token guessing | no lockout or rate limit (already true until Week 2) | Person 2 | Week 3 |
+| 2 Brute force and token guessing | remove the login/registration rate limit and the account lockout that the Week 2 baseline now has | Person 2 | Week 3 |
 | 3 IDOR | remove owner check | Person 1 | Week 3 |
 | 4 Malicious upload | skip `validate_upload`; use the client filename as path | Person 2 | Week 3 |
 | 5 Race condition | non-atomic view count | Person 1 | Week 3 |
