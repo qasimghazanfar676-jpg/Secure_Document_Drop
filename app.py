@@ -101,7 +101,7 @@ def dashboard():
 
     # Retrieve the authenticated user's information
     user = db.execute(
-        "SELECT id, username FROM users WHERE id = ?",
+        "SELECT id, username, totp_enabled FROM users WHERE id = ?",
         (session["user_id"],)
     ).fetchone()
 
@@ -124,7 +124,8 @@ def dashboard():
     return render_template(
         "dashboard.html",
         username=user["username"],
-        documents=documents
+        documents=documents,
+        totp_enabled=bool(user["totp_enabled"])
     )
 # Protected document upload route
 @app.route("/upload", methods=["GET", "POST"])

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Verify login | Secure Document Drop{% endblock %}
+{% block content %}
+<section class="form-container">
+    <div class="card">
+        <h1>Verify your login</h1>
+        <p class="text-muted">Enter the six-digit code from your authenticator. This login challenge expires five minutes after password verification.</p>
+        <form method="POST" action="{{ url_for('auth.login_2fa') }}">
+            {% include '_csrf.html' %}
+            <div class="form-group">
+                <label for="code">Authenticator code</label>
+                <input class="totp-code" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+            </div>
+            <button type="submit" class="full-width">Verify and log in</button>
+        </form>
+        <form method="POST" action="{{ url_for('auth.logout') }}">
+            {% include '_csrf.html' %}
+            <p><button type="submit" class="btn-secondary">Cancel login</button></p>
+        </form>
+    </div>
+</section>
+{% endblock %}
