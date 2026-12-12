@@ -14,6 +14,7 @@ from PIL import Image, ImageChops
 from pypdf import PdfWriter
 
 from app import app
+from tests.csrf_client import csrf_client
 from auth import hash_password
 from db import get_db, init_db, utcnow_str
 from links import generate_token, hash_token
@@ -54,9 +55,9 @@ class Week2SecurityIntegrationTests(unittest.TestCase):
                     (name, hash_password(self.PASSWORD), utcnow_str()),
                 )
             db.commit()
-        self.owner = app.test_client()
-        self.other = app.test_client()
-        self.guest = app.test_client()
+        self.owner = csrf_client(app)
+        self.other = csrf_client(app)
+        self.guest = csrf_client(app)
 
     def login(self, client=None, username="owner_a", password=None):
         client = self.guest if client is None else client

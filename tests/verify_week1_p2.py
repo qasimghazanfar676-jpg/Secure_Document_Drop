@@ -62,6 +62,7 @@ from PIL import Image  # noqa: E402
 from PIL.PngImagePlugin import PngInfo  # noqa: E402
 
 import app as app_module  # noqa: E402
+from tests.csrf_client import csrf_client
 from db import get_db, init_db  # noqa: E402
 
 app = app_module.app
@@ -111,7 +112,7 @@ def jpeg_bytes():
 
 # ---------------------------------------------------------------- helpers ---
 def new_client():
-    return app.test_client()
+    return csrf_client(app)
 
 
 def register_login(client, username, password="Verify-pass-123"):

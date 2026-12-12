@@ -11,6 +11,7 @@ os.environ.setdefault(
 )
 
 from app import app
+from tests.csrf_client import csrf_client
 from db import get_db, init_db, utcnow_str
 from links import generate_token, hash_token
 
@@ -118,9 +119,9 @@ class TestRouteAuthorization(unittest.TestCase):
 
             db.commit()
 
-        self.owner_a = app.test_client()
-        self.owner_b = app.test_client()
-        self.guest = app.test_client()
+        self.owner_a = csrf_client(app)
+        self.owner_b = csrf_client(app)
+        self.guest = csrf_client(app)
 
         with self.owner_a.session_transaction() as session:
 
