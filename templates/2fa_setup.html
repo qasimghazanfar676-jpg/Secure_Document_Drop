@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Set up 2FA | Secure Document Drop{% endblock %}
+{% block content %}
+<section class="form-container">
+    <div class="card">
+        <h1>Enable two-factor authentication</h1>
+        <p class="text-muted">Scan the QR code using your authenticator app, or enter the setup key manually. This enrollment expires after five minutes.</p>
+        <img class="totp-qr" src="data:image/png;base64,{{ qr }}" alt="Authenticator enrollment QR code">
+        <p>Manual setup key:</p>
+        <code class="totp-key">{{ secret }}</code>
+        <p class="text-muted">Keep this key private. There are no recovery codes in this prototype. Wait for a fresh code if a code has already been used.</p>
+        <form method="POST" action="{{ url_for('auth.setup_2fa') }}">
+            {% include '_csrf.html' %}
+            <div class="form-group">
+                <label for="password">Current password</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+            </div>
+            <div class="form-group">
+                <label for="code">Authenticator code</label>
+                <input class="totp-code" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+            </div>
+            <button type="submit" class="full-width">Confirm and enable</button>
+        </form>
+        <p><a href="{{ url_for('dashboard') }}">Back to dashboard</a></p>
+    </div>
+</section>
+{% endblock %}

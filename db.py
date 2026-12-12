@@ -34,7 +34,16 @@ def init_db():
     schema_path = Path(__file__).resolve().parent / "schema.sql"
 
     db.executescript(schema_path.read_text(encoding="utf-8"))
-    db.commit()
+    # Existing Week 2 databases must retain their rows. Serialize the migration.
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(users)")}
+        if "totp_last_step" not in columns:
+            db.execute("ALTER TABLE users ADD COLUMN totp_last_step INTEGER")
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
 
 def utcnow_str():

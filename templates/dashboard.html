@@ -66,6 +66,18 @@
 
         </article>
 
+        <article class="card">
+            <h3>Two-factor authentication</h3>
+            {% if totp_enabled %}
+                <p class="encrypted-status">Enabled</p>
+                <p class="text-muted">Your login requires an authenticator code.</p>
+                <a class="btn btn-secondary" href="{{ url_for('auth.disable_2fa') }}">Disable 2FA</a>
+            {% else %}
+                <p class="text-muted">Add an authenticator code to protect your account.</p>
+                <a class="btn btn-primary" href="{{ url_for('auth.setup_2fa') }}">Enable 2FA</a>
+            {% endif %}
+        </article>
+
     </div>
 
     <div class="card" id="your-documents">
