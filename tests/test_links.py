@@ -12,6 +12,7 @@ os.environ.setdefault(
 )
 
 from app import app
+from tests.csrf_client import csrf_client
 from auth import hash_password, check_password
 from db import get_db, init_db, utcnow_str
 
@@ -93,7 +94,7 @@ class TestSecureLinks(unittest.TestCase):
 
             db.commit()
 
-        self.client = app.test_client()
+        self.client = csrf_client(app)
 
         with self.client.session_transaction() as session:
             session["user_id"] = 1
@@ -315,7 +316,7 @@ class TestSecureLinks(unittest.TestCase):
 
     def test_guest_access(self):
 
-        guest = app.test_client()
+        guest = csrf_client(app)
 
         self.assertEqual(
             guest.get(self.url).status_code,

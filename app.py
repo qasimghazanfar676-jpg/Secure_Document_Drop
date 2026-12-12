@@ -10,6 +10,7 @@ from flask import (
     Response, abort
 )
 from dotenv import load_dotenv
+from flask_wtf.csrf import CSRFProtect, CSRFError
 from db import close_db, init_db, get_db, utcnow_str, client_ip
 from auth import auth_bp, login_required
 from validation import validate_upload, MIME_TYPES
@@ -69,8 +70,14 @@ app.config["SECRET_KEY"] = secret_key
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 
-# Local development uses HTTP instead of HTTPS
-app.config["SESSION_COOKIE_SECURE"] = False
+# Local development uses HTTP; HTTPS deployments must explicitly enable Secure.
+secure_cookie = os.getenv("SESSION_COOKIE_SECURE", "false").strip().lower()
+if secure_cookie not in ("true", "false"):
+    raise RuntimeError("SESSION_COOKIE_SECURE must be true or false.")
+app.config["SESSION_COOKIE_SECURE"] = secure_cookie == "true"
+app.config["WTF_CSRF_ENABLED"] = True
+app.config["WTF_CSRF_TIME_LIMIT"] = 3600
+app.config["WTF_CSRF_SSL_STRICT"] = True
 # Maximum HTTP request size: 6 MiB
 app.config["MAX_CONTENT_LENGTH"] = 6 * 1024 * 1024
 app.config["DATABASE_PATH"] = os.getenv(
@@ -79,9 +86,41 @@ app.config["DATABASE_PATH"] = os.getenv(
 # Automatically close database connections
 app.teardown_appcontext(close_db)
 # Register authentication routes
-app.register_blueprint(auth_bp)
 init_limiter(app)
+csrf = CSRFProtect(app)
 
+
+@app.errorhandler(CSRFError)
+def csrf_rejected(error):
+    return render_template(
+        "error.html", code=400, heading="Request Verification Failed",
+        message="The security token is missing, invalid or expired. Reload the form and try again."
+    ), 400
+
+
+@app.after_request
+def security_headers(response):
+    # Existing recipient and owner-preview policies remain more restrictive.
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'none'; script-src 'self'; style-src 'self'; "
+        "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
+        "base-uri 'none'; form-action 'self'; object-src 'none'"
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    if request.is_secure:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        # Flask-WTF checks the HTTPS Referer on POST. Allow it only to this origin.
+        if response.mimetype == "text/html":
+            response.headers["Referrer-Policy"] = "same-origin"
+    if request.endpoint != "static" or response.status_code >= 400:
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+    return response
+app.register_blueprint(auth_bp)
 
 # Register a database initialization command
 @app.cli.command("init-db")

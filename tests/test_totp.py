@@ -10,6 +10,7 @@ from contextlib import closing
 
 import pyotp
 from app import app
+from tests.csrf_client import csrf_client
 from auth import build_totp_qr, generate_totp_secret, hash_password, verify_totp
 from db import get_db, init_db, utcnow_str
 from ratelimit import limiter
@@ -39,7 +40,7 @@ class TOTPTests(unittest.TestCase):
             db.execute("INSERT INTO users(username,password_hash,created_at) VALUES(?,?,?)",
                        ("totp_user", hash_password(self.PASSWORD), utcnow_str()))
             db.commit()
-        self.client = app.test_client()
+        self.client = csrf_client(app)
         self.secret = generate_totp_secret()
 
     def row(self):
@@ -170,7 +171,7 @@ class TOTPTests(unittest.TestCase):
     def test_new_login_invalidates_old_challenge(self):
         self.enable_fixture()
         self.login()
-        other = app.test_client()
+        other = csrf_client(app)
         self.login(other)
         self.assertTrue(self.post_code().location.endswith("/login"))
         self.assertTrue(self.post_code(client=other).location.endswith("/dashboard"))

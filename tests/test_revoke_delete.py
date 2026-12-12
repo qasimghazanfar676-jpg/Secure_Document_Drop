@@ -11,6 +11,7 @@ os.environ.setdefault(
 )
 
 from app import app
+from tests.csrf_client import csrf_client
 from db import get_db, init_db, utcnow_str
 from links import generate_token, hash_token
 
@@ -157,7 +158,7 @@ class TestRevokeDelete(unittest.TestCase):
 
             db.commit()
 
-        self.client = app.test_client()
+        self.client = csrf_client(app)
 
         with self.client.session_transaction() as session:
 
@@ -392,7 +393,7 @@ class TestRevokeDelete(unittest.TestCase):
 
     def test_guest_management_blocked(self):
 
-        guest = app.test_client()
+        guest = csrf_client(app)
 
         self.assertEqual(
             guest.post("/links/1/revoke").status_code,

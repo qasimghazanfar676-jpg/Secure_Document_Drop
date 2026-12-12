@@ -14,6 +14,7 @@ from pypdf import PdfWriter
 from markupsafe import escape
 
 from app import app
+from tests.csrf_client import csrf_client
 from db import init_db, get_db
 from contextlib import closing
 from werkzeug.test import EnvironBuilder
@@ -54,9 +55,9 @@ class Week1IntegrationTests(unittest.TestCase):
         with app.app_context():
             init_db()
 
-        self.owner = app.test_client()
-        self.other = app.test_client()
-        self.guest = app.test_client()
+        self.owner = csrf_client(app)
+        self.other = csrf_client(app)
+        self.guest = csrf_client(app)
 
         self.password = "IntegrationTest123!"
 
