@@ -926,6 +926,15 @@ def recipient_access(token):
 @app.route("/leak-trace", methods=["GET", "POST"])
 @login_required
 def leak_trace():
+    user = get_db().execute(
+        "SELECT id FROM users WHERE id = ?",
+        (session["user_id"],)
+    ).fetchone()
+
+    if user is None:
+        session.clear()
+        return redirect(url_for("auth.login"))
+
     result = None
 
     if request.method == "POST":

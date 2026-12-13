@@ -22,6 +22,21 @@ class Week3ApplicationTests(fixtures.LeakTraceEndToEndTests):
         self.assertEqual(response.status_code, 302)
         self.assertIn("/login", response.location)
 
+    def test_deleted_user_session_is_rejected(self):
+        client = app.test_client()
+
+        with client.session_transaction() as session:
+            session["user_id"] = 999999
+
+        response = client.get("/leak-trace")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login", response.location)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+
+        with client.session_transaction() as session:
+            self.assertNotIn("user_id", session)
+
     def test_authenticated_get(self):
         response = self.owner.get("/leak-trace")
         self.assertEqual(response.status_code, 200)
