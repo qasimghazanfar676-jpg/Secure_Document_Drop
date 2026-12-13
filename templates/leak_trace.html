@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block title %}
+    Leak Trace | Secure Document Drop
+{% endblock %}
+
+{% block content %}
+
+<section class="form-container">
+
+    <div class="card">
+
+        <h1>Leak Trace</h1>
+
+        <p class="text-muted">
+            Upload a PNG copy that was shared with you through Secure Document Drop.
+            We read the hidden mark and check it against your own sharing links.
+        </p>
+
+        <form method="POST"
+              action="/leak-trace"
+              enctype="multipart/form-data">
+
+            {% include '_csrf.html' %}
+
+            <div class="form-group">
+
+                <label for="document">
+                    Select PNG file
+                </label>
+
+                <input type="file"
+                       id="document"
+                       name="document"
+                       accept=".png,image/png"
+                       required>
+
+            </div>
+
+            <p class="text-muted">
+                PNG only. Maximum file size: 5 MB. The file is checked in memory and is not stored.
+            </p>
+
+            <button type="submit"
+                    class="btn btn-primary full-width">
+                Trace File
+            </button>
+
+        </form>
+
+    </div>
+
+    {% if result %}
+
+        <div class="card" id="trace-result">
+
+            {% if result.status == "matched" %}
+
+                <h2>Candidate match</h2>
+
+                <p>
+                    This file carries the mark of link
+                    <strong>#{{ result.link_public_id }}</strong>,
+                    issued to
+                    <strong>{{ result.recipient }}</strong>.
+                </p>
+
+                <p class="text-muted">
+                    This is a candidate match, not proof of who leaked the file.
+                    Anyone who knows the mark format could copy it to another file.
+                </p>
+
+            {% elif result.status == "untraceable" %}
+
+                <h2>No match found</h2>
+
+                <p>
+                    No mark belonging to one of your sharing links was found in this file.
+                </p>
+
+                <p class="text-muted">
+                    Screenshots, resized or cropped images, JPEG copies and edited files
+                    lose the mark, so this result does not show who the file came from.
+                </p>
+
+            {% else %}
+
+                <h2>File could not be checked</h2>
+
+                <p>
+                    Upload an unmodified PNG of at most 5 MB.
+                </p>
+
+            {% endif %}
+
+        </div>
+
+    {% endif %}
+
+    <div class="card">
+        <a href="/dashboard">Return to Dashboard</a>
+    </div>
+
+</section>
+
+{% endblock %}
