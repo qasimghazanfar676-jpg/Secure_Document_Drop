@@ -13,6 +13,8 @@ listener or browser session was started in this run.
 
 - Base revision: `83c1876`.
 - Working branch: `p2/w3-evidence-attack2`.
+- Tested branch commit: `5f550da` (the full suite ran against the same code
+  immediately before the documentation-only commit).
 - Python: repository `.venv` on Windows.
 - Secure tests use the application with temporary SQLite databases, upload
   directories, generated synthetic keys, and fresh test-client sessions.
