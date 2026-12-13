@@ -30,9 +30,11 @@ What a match means, and does not mean (say so honestly)
     A match is a CANDIDATE, not proof of who leaked the file. The mark is plain LSB data with
     a CRC that anyone can recompute, so a person who knows the format can forge one for a link
     of the same owner. Public IDs can be reused after a link is deleted (the owner and
-    recipient checks reduce, but do not remove, that risk). Screenshots, resizing, cropping off
-    the top rows, JPEG or any other lossy copy, and deliberate editing destroy the mark, and
-    then the result is "untraceable", which proves nothing about who leaked the file.
+    recipient checks reduce, but do not remove, that risk). Screenshots, substantial
+    resizing, cropping off the top rows, JPEG or other lossy copies, and deliberate editing
+    may destroy the mark, and then the result is "untraceable", which proves nothing about
+    who leaked the file. Small transformations can preserve enough bits to remain
+    traceable; the mark is not tamper-proof.
 """
 
 import io

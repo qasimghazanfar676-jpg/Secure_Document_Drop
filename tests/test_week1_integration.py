@@ -12,10 +12,12 @@ from unittest.mock import patch
 from PIL import Image
 from pypdf import PdfWriter
 from markupsafe import escape
+from werkzeug.datastructures import FileStorage
 
 from app import app
 from tests.csrf_client import csrf_client
 from db import init_db, get_db
+from validation import validate_upload
 from contextlib import closing
 from werkzeug.test import EnvironBuilder
 
@@ -298,6 +300,11 @@ class Week1IntegrationTests(unittest.TestCase):
 
             with self.subTest(name=name):
 
+                ok, _, expected_data = validate_upload(
+                    FileStorage(stream=io.BytesIO(original), filename=name)
+                )
+                self.assertTrue(ok)
+
                 document = self.create_document(
                     self.owner,
                     name,
@@ -311,7 +318,7 @@ class Week1IntegrationTests(unittest.TestCase):
 
                 self.assertEqual(
                     document["size_bytes"],
-                    len(original)
+                    len(expected_data)
                 )
 
                 path = self.storage / document["stored_name"]
@@ -320,12 +327,12 @@ class Week1IntegrationTests(unittest.TestCase):
 
                 self.assertEqual(
                     len(raw),
-                    len(original) + 28
+                    len(expected_data) + 28
                 )
 
                 self.assertNotEqual(
                     raw[12:-16],
-                    original
+                    expected_data
                 )
 
                 before = {
@@ -341,7 +348,7 @@ class Week1IntegrationTests(unittest.TestCase):
 
                 self.assertEqual(
                     response.data,
-                    original
+                    expected_data
                 )
 
                 self.assertEqual(
@@ -604,12 +611,16 @@ class Week1IntegrationTests(unittest.TestCase):
 
         self.login(self.owner, "owner_test")
 
-        data = self.image()
+        original = self.image()
+        ok, _, expected_data = validate_upload(
+            FileStorage(stream=io.BytesIO(original), filename="a.png")
+        )
+        self.assertTrue(ok)
 
         document = self.create_document(
             self.owner,
             "a.png",
-            data
+            original
         )
 
         path = self.storage / document["stored_name"]
@@ -656,7 +667,7 @@ class Week1IntegrationTests(unittest.TestCase):
             self.owner.get(
                 self.url(document)
             ).data,
-            data
+            expected_data
         )
 
     def test_pdf_revalidation_failure(self):

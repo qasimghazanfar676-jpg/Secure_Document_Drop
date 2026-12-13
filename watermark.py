@@ -14,8 +14,8 @@ Rules this module follows:
     * everything happens in memory; nothing is written to disk
     * the input bytes are never modified and never returned
     * any failure raises WatermarkError; there is no fallback to unwatermarked output
-    * the visible text is purpose, recipient, public link ID and the viewing time.
-      The IP address is accepted but not drawn (the per-view watermark is Week 3).
+    * the visible text includes purpose, recipient, public link ID, UTC viewing time
+      and the viewer IP. The IP is a connection address, not a verified identity.
       Only those five info keys are read, so a raw token or original filename passed
       by mistake can never reach the output.
     * images whose shorter side is under 64 px are enlarged (shorter side 256 px) so the
@@ -50,7 +50,13 @@ PDF_RENDER_DPI = 150
 MAX_PDF_RENDER_PIXELS = 8_000_000
 MAX_TILES = 400
 
-_FIELD_LIMITS = {"purpose": 60, "recipient": 60, "link_public_id": 32, "viewed_at": 32}
+_FIELD_LIMITS = {
+    "purpose": 60,
+    "recipient": 60,
+    "link_public_id": 32,
+    "viewed_at": 32,
+    "ip": 45,
+}
 _ALLOWED_MIMES = ("image/png", "image/jpeg", "application/pdf")
 _PIL_FORMAT = {"image/png": "PNG", "image/jpeg": "JPEG"}
 _BIDI_AND_FORMAT = {"Cf", "Cc", "Cs", "Co", "Cn", "Zl", "Zp"}
@@ -78,19 +84,19 @@ def _clean_field(name, value):
 
 
 def _watermark_lines(info):
-    """The three lines of text that are tiled across the document."""
+    """The sanitized visible text lines tiled across the document."""
     if not isinstance(info, dict):
         raise WatermarkError("info must be a dict")
     missing = [key for key in REQUIRED_INFO_KEYS if key not in info]
     if missing:
         raise WatermarkError("info is missing required keys")
-    if not isinstance(info["ip"], str):
-        raise WatermarkError("info['ip'] must be a string")
     clean = {name: _clean_field(name, info[name]) for name in _FIELD_LIMITS}
     return [
         f"FOR {clean['purpose'].upper()} ONLY",
         f"Issued to: {clean['recipient']}",
-        f"Link #{clean['link_public_id']} | {clean['viewed_at']}",
+        f"Link #{clean['link_public_id']}",
+        f"Viewed (UTC): {clean['viewed_at']}",
+        f"Viewer IP: {clean['ip']}",
     ]
 
 
@@ -222,10 +228,11 @@ def _stamp(image, lines):
     if rows * cols > MAX_TILES:
         raise WatermarkError("watermark tiling exceeds the resource limit")
     halo_mask, text_mask = Image.new("L", image.size, 0), Image.new("L", image.size, 0)
+    text_top = text_tile.getbbox()[1]
     for row in range(-1, rows - 1):
         shift = (step_x // 2) if row % 2 else 0
         for col in range(-1, cols - 1):
-            position = (col * step_x + shift, row * step_y)
+            position = (col * step_x + shift, row * step_y - text_top)
             halo_mask.paste(halo_tile, position, halo_tile)
             text_mask.paste(text_tile, position, text_tile)
     image.paste((255, 255, 255), mask=halo_mask)
