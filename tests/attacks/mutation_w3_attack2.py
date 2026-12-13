@@ -37,7 +37,8 @@ MUTANTS = [
                 'if fresh is None or fresh["password_hash"] != user["password_hash"]:',
             ),
         ],
-        "tests.test_week2_integration.Week2SecurityIntegrationTests.test_lockout_correct_password_and_expiry",
+        "tests.attacks.test_attack2_secure.SecureAttack2Tests."
+        "test_five_failures_lock_account_reject_correct_password_and_alert",
         "correct password accepted despite an active lock",
     ),
     (
@@ -52,7 +53,7 @@ MUTANTS = [
                 "def login():",
             ),
         ],
-        "tests.test_week2_integration.Week2SecurityIntegrationTests.test_ten_synthetic_login_failures_then_429",
+        "tests.attacks.test_attack2_secure.SecureAttack2Tests.test_eleventh_failed_login_is_limited",
         "login route no longer rate limited",
     ),
     (
@@ -67,13 +68,15 @@ MUTANTS = [
                 "def recipient_access(token):",
             ),
         ],
-        "tests.test_week2_integration.Week2SecurityIntegrationTests.test_recipient_rate_budget_shared_across_tokens_and_methods",
+        "tests.attacks.test_attack2_secure.SecureAttack2Tests."
+        "test_unknown_tokens_are_rejected_and_rate_limited",
         "recipient route no longer rate limited",
     ),
     (
         "L4",
         [("audit.py", "ALERT_THRESHOLD = 5", "ALERT_THRESHOLD = 6")],
-        "tests.test_alerts.ThresholdAndWindowTests.test_fourth_failure_is_quiet_and_the_fifth_raises_one_global_alert",
+        "tests.attacks.test_attack2_secure.SecureAttack2Tests."
+        "test_five_failures_lock_account_reject_correct_password_and_alert",
         "fifth failure no longer raises an alert",
     ),
     (
@@ -85,7 +88,8 @@ MUTANTS = [
                 'link = find_link_by_token(db, token)\n\n    if False:',
             ),
         ],
-        "tests.test_recipient_access.TestRecipientAccess.test_unknown_token",
+        "tests.attacks.test_attack2_secure.SecureAttack2Tests."
+        "test_unknown_tokens_are_rejected_and_rate_limited",
         "unknown recipient token is not rejected by its guard",
     ),
 ]

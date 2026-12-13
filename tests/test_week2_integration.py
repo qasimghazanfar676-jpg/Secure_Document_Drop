@@ -192,9 +192,6 @@ class Week2SecurityIntegrationTests(unittest.TestCase):
         self.assertEqual(self.user()["locked_until"], locked["locked_until"])
         with self.guest.session_transaction() as session:
             self.assertIsNone(session.get("user_id"))
-        alerts = self.rows("SELECT detail FROM audit_log WHERE action = 'ALERT'")
-        self.assertEqual(len(alerts), 1)
-        self.assertTrue(alerts[0]["detail"].startswith("scope=global; failed_events="))
         self.execute("UPDATE users SET locked_until = ? WHERE id = 1", ("2000-01-01 00:00:00",))
         self.assertEqual(self.login().status_code, 302)
         self.assertEqual((self.user()["failed_attempts"], self.user()["locked_until"]), (0, None))
@@ -269,20 +266,6 @@ class Week2SecurityIntegrationTests(unittest.TestCase):
                 self.assertIn(b"Too Many Requests", response.data)
                 self.assertEqual(response.headers["Cache-Control"], "no-store")
                 self.assertEqual(self.guest.get(path, environ_overrides={"REMOTE_ADDR": "192.0.2.2"}).status_code, 200)
-        self.assertEqual(self.user()["failed_attempts"], 0)
-
-    def test_ten_synthetic_login_failures_then_429(self):
-        statuses = [
-            self.login(username="unknown_%02d" % index).status_code
-            for index in range(10)
-        ]
-        blocked = self.login(username="unknown_10")
-        self.assertEqual(statuses, [401] * 10)
-        self.assertEqual(blocked.status_code, 429)
-        self.assertEqual(
-            len(self.rows("SELECT id FROM audit_log WHERE action = 'FAILED'")),
-            10,
-        )
         self.assertEqual(self.user()["failed_attempts"], 0)
 
     def test_recipient_rate_budget_shared_across_tokens_and_methods(self):

@@ -1,8 +1,8 @@
-# Attack 2 — Login and Recipient Rate Controls
+# Attack 2 - Login and Recipient Rate Controls
 
 ## Project and scope
 
-Secure Document Drop — CS-353 Information Security, Group 08.
+Secure Document Drop - CS-353 Information Security, Group 08.
 
 This evidence covers synthetic localhost application tests only. No real accounts,
 credentials, tokens, or public targets were used. The secure application and
@@ -29,21 +29,29 @@ listener or browser session was started in this run.
 Command:
 
 ```powershell
-.\.venv\Scripts\python.exe -W error::DeprecationWarning -m unittest tests.test_ratelimit tests.test_week2_integration tests.test_alerts tests.test_recipient_access tests.attacks.test_attack2_comparison -v
+.\.venv\Scripts\python.exe -W error::DeprecationWarning -m unittest tests.test_ratelimit tests.test_week2_integration tests.test_alerts tests.test_recipient_access tests.attacks.test_attack2_secure tests.attacks.test_attack2_comparison -v
 ```
 
-Observed result: **107 tests passed, 0 failures, 43.372 seconds**.
+Observed result: **109 tests passed, 0 failures, 52.259 seconds**.
+
+Full-suite verification on this branch:
+
+```text
+pip check: No broken requirements found.
+unittest: Ran 558 tests in 876.469s — OK (skipped=1).
+PowerShell measured test-command elapsed time: 880.638 seconds.
+```
+
+The one skipped test is the pre-existing optional OCR check.
 
 The passing assertions verify:
 
-- Four failed password attempts do not lock an account; the fifth locks it for
-  15 minutes. A correct password while locked receives HTTP 401 and does not
-  create an authenticated session. After expiry, a correct password succeeds.
+- Five failed password attempts lock the account for 15 minutes. A correct
+  password while locked receives HTTP 401 and does not create an authenticated
+  session. The fifth failure itself creates one global `ALERT`.
 - Ten synthetic failed login POSTs from one address receive HTTP 401; the
   eleventh receives HTTP 429. Unknown usernames do not increment a real
   account's failure counter.
-- Five failed events produce one global `ALERT` row. Its detail is fixed
-  metadata; attempted passwords and token values are not stored.
 - Twenty distinct unknown recipient tokens (GET/POST mix) receive HTTP 404;
   the next request from the same connection address receives HTTP 429.
   Unknown tokens are rejected and recorded as `FAILED` without being stored.
@@ -90,12 +98,33 @@ copies.
 
 | Requirement | Evidence |
 |---|---|
-| Lock after five failures; reject correct password while locked | `test_lockout_correct_password_and_expiry` in `tests/test_week2_integration.py` |
-| Login rate returns 429 | `test_ten_synthetic_login_failures_then_429` in `tests/test_week2_integration.py` |
-| Recipient unknown-token rejection and rate control | `test_recipient_rate_budget_shared_across_tokens_and_methods` and `test_unknown_token` |
-| Five-failure `ALERT` audit evidence | `test_lockout_correct_password_and_expiry`; alert behavior also covered by `tests/test_alerts.py` |
+| Lock after five failures; reject correct password while locked | `test_five_failures_lock_account_reject_correct_password_and_alert` in `tests/attacks/test_attack2_secure.py` |
+| Login rate returns 429 | `test_eleventh_failed_login_is_limited` in `tests/attacks/test_attack2_secure.py` |
+| Recipient unknown-token rejection and rate control | `test_unknown_tokens_are_rejected_and_rate_limited` in `tests/attacks/test_attack2_secure.py` |
+| Five-failure `ALERT` audit evidence | `test_five_failures_lock_account_reject_correct_password_and_alert`; alert behavior also covered by `tests/test_alerts.py` |
 | One-control-at-a-time vulnerable comparisons | `tests/attacks/test_attack2_comparison.py` |
 | Tests detect control regressions | `tests/attacks/mutation_w3_attack2.py` |
+
+## STRIDE abuse cases and OWASP context
+
+- **Spoofing:** synthetic wrong-password and unknown-user attempts are rejected;
+  no real identity or credential was used.
+- **Tampering:** unknown/invalid recipient tokens do not resolve to a link and
+  produce no document view.
+- **Repudiation:** failed attempts and the threshold alert are present in the
+  audit log; no password or token is recorded.
+- **Information disclosure:** generic login rejection and unknown-token
+  rejection are observed; no valid link content is requested.
+- **Denial of service:** login/recipient rate limits and account lockout are
+  exercised. Lockout can itself be abused to deny a victim access.
+- **Elevation of privilege:** correct credentials do not authenticate during
+  an active lock, and unknown tokens do not grant document access.
+
+Relevant OWASP Top 10 (2021) context: A01 Broken Access Control (unknown
+recipient token), A04 Insecure Design (rate-limit and lockout thresholds), A07
+Identification and Authentication Failures (login/lockout), and A09 Security
+Logging and Monitoring Failures (failed-event alerting). These tests do not
+assess the full OWASP categories.
 
 ## Limitations and honest claims
 
@@ -118,9 +147,9 @@ copies.
 No PNG files were generated. Use the actual console output, with secrets and
 cookies absent, and save screenshots only after capturing them:
 
-1. `attack2-secure.png`: run the focused secure lockout, failed-login limit,
-   and recipient-token limit tests in PowerShell. Capture the window showing
-   the command, all three test names, and the final `OK` result.
+1. `attack2-secure.png`: run
+   `.\.venv\Scripts\python.exe -W error::DeprecationWarning -m unittest tests.attacks.test_attack2_secure -v`.
+   Capture the three observed status lines and final `OK` result.
 2. `attack2-vulnerable.png`: run the disposable comparison test command above.
    Capture the `OBSERVED` lines for all three variants and the final `OK` result.
 
