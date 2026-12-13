@@ -81,10 +81,12 @@ class LogEventTests(AuditBase):
             self.log(None, "VIEW", "10.0.0.5")
         hook.assert_called_once_with("10.0.0.5")
 
-    def test_check_alert_stub_does_nothing(self):
-        self.assertIsNone(audit.check_alert("10.0.0.5"))
+    def test_check_alert_below_the_threshold_does_nothing(self):
+        # Week 3 replaced the stub; the full alert behaviour is tested in tests/test_alerts.py.
+        with self.app.app_context():
+            self.assertIsNone(audit.check_alert("10.0.0.5"))
         self.log(None, "FAILED", "10.0.0.5")
-        self.assertEqual([r["action"] for r in self.rows()], ["FAILED"])  # no ALERT row yet
+        self.assertEqual([r["action"] for r in self.rows()], ["FAILED"])  # one failure: no ALERT row
 
     def test_malformed_arguments_are_rejected(self):
         cases = [
