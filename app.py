@@ -20,7 +20,8 @@ from crypto_store import (
     load_decrypted,
     TamperedFileError
 )
-from audit import log_event, get_owner_audit_logs
+from audit import log_event, get_owner_audit_logs, get_owner_alerts
+from leak_trace import trace_leak
 from ratelimit import limiter, init_limiter
 import sqlite3
 import secrets
@@ -164,7 +165,8 @@ def dashboard():
         "dashboard.html",
         username=user["username"],
         documents=documents,
-        totp_enabled=bool(user["totp_enabled"])
+        totp_enabled=bool(user["totp_enabled"]),
+        has_owner_alerts=bool(get_owner_alerts(user["id"]))
     )
 # Protected document upload route
 @app.route("/upload", methods=["GET", "POST"])
@@ -920,8 +922,43 @@ def recipient_access(token):
     response.headers["Content-Disposition"] = "inline"
 
     return response
+
+@app.route("/leak-trace", methods=["GET", "POST"])
+@login_required
+def leak_trace():
+    user = get_db().execute(
+        "SELECT id FROM users WHERE id = ?",
+        (session["user_id"],)
+    ).fetchone()
+
+    if user is None:
+        session.clear()
+        return redirect(url_for("auth.login"))
+
+    result = None
+
+    if request.method == "POST":
+        try:
+            result = trace_leak(
+                request.files.get("document"),
+                session["user_id"]
+            )
+        except TypeError:
+            app.logger.error("Leak trace processing failed")
+            abort(500)
+
+    response = app.make_response(
+        render_template("leak_trace.html", result=result)
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.after_request
 def protect_recipient_response(response):
+
+    if request.endpoint == "leak_trace":
+        response.headers["Cache-Control"] = "no-store"
 
     if request.endpoint == "recipient_access":
 
