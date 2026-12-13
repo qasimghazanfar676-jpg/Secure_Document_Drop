@@ -13,6 +13,8 @@ was started in this run.
 
 - Base revision: `83c1876`.
 - Working branch: `p2/w3-evidence-attack4`.
+- Tested branch commit: `50c4b9e` (focused tests and mutations ran against the
+  same code; the full-suite run preceded only the final test-output redaction).
 - Python: repository `.venv` on Windows.
 - Secure route tests use a temporary SQLite database, upload directory,
   synthetic document key, and synthetic authenticated owner.
