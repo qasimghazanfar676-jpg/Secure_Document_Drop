@@ -1,6 +1,6 @@
-"""Visible document watermark (Person 2).
+"""Visible and hidden document watermark (Person 2).
 
-Public interface (fixed by the Week 2 contract):
+Public interface (fixed by the Week 2 contract, unchanged in Week 3):
     apply_watermark(data: bytes, mime: str, info: dict) -> (bytes, str)
 
 Returns watermarked PNG bytes and "image/png". Required info keys, all str:
@@ -21,6 +21,11 @@ Rules this module follows:
     * images whose shorter side is under 64 px are enlarged (shorter side 256 px) so the
       watermark stays readable; the size limits still apply to the enlarged result
     * the output is re-encoded from pixels, so no EXIF or other metadata is carried over
+    * Week 3: after the visible stamp and before the final PNG encoding, a hidden mark
+      (stego.py) carries {"v":1,"link":<public id>,"recipient":<recipient>}. It never
+      contains the IP address, a token, a password, a key or a filename. If the hidden mark
+      cannot be embedded the call raises WatermarkError; there is no fallback to output
+      without the mark. The mark survives only lossless copies of the PNG (see stego.py).
 """
 
 import io
@@ -30,6 +35,8 @@ import threading
 import unicodedata
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+import stego
 
 REQUIRED_INFO_KEYS = ("purpose", "recipient", "link_public_id", "viewed_at", "ip")
 
@@ -235,13 +242,20 @@ def apply_watermark(data, mime, info):
     if mime not in _ALLOWED_MIMES:
         raise WatermarkError("unsupported document type")
     lines = _watermark_lines(info)
+    try:  # validated before any expensive rendering; messages carry no user data
+        payload = stego.build_trace_payload(info["link_public_id"], info["recipient"])
+    except stego.StegoError as exc:
+        raise WatermarkError("hidden watermark data is invalid") from exc
 
     image = _render_pdf_first_page(data) if mime == "application/pdf" else _open_image(data, mime)
     try:
         output = io.BytesIO()
-        _stamp(image, lines).save(output, format="PNG")
+        stamped = _stamp(image, lines)
+        stego.embed(stamped, payload).save(output, format="PNG")  # after the visible stamp
     except WatermarkError:
         raise
+    except stego.StegoError as exc:
+        raise WatermarkError("hidden watermark could not be embedded") from exc
     except Exception as exc:
         raise WatermarkError("watermark could not be applied") from exc
     return output.getvalue(), "image/png"

@@ -181,7 +181,10 @@ class VisibleContentTests(unittest.TestCase):
             self.assertTrue(all(c.isprintable() for c in line), repr(line))
             self.assertNotIn("\u202e", line)
             self.assertLessEqual(len(line), 90)
-        out = apply_watermark(self.data, "image/png", info(recipient=hostile))[0]
+        # Week 3: the hidden mark must equal the stored recipient, which is at most 60
+        # characters (links.py), so the render check uses a hostile value within that limit.
+        # Longer values are rejected, see tests/test_watermark_hidden.py.
+        out = apply_watermark(self.data, "image/png", info(recipient=hostile[:40]))[0]
         self.assertEqual(decode(out).size, self.base.size)
 
     def test_unicode_and_emoji_names_do_not_crash(self):
