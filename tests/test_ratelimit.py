@@ -48,7 +48,7 @@ class LockoutBase(unittest.TestCase):
         finally:
             con.close()
 
-    def fail(self, user_id, times):
+    def record_failures(self, user_id, times):
         with self.app.app_context():
             for _ in range(times):
                 ratelimit.register_failure(get_db(), user_id)
@@ -56,7 +56,7 @@ class LockoutBase(unittest.TestCase):
 
 class LockoutTests(LockoutBase):
     def test_four_failures_do_not_lock(self):
-        self.fail(self.alice, 4)
+        self.record_failures(self.alice, 4)
         row = self.row(self.alice)
         self.assertEqual(row["failed_attempts"], 4)
         self.assertIsNone(row["locked_until"])
@@ -64,7 +64,7 @@ class LockoutTests(LockoutBase):
 
     def test_fifth_failure_locks_for_exactly_fifteen_minutes(self):
         self.clock(T0)
-        self.fail(self.alice, 5)
+        self.record_failures(self.alice, 5)
         row = self.row(self.alice)
         self.assertEqual(row["failed_attempts"], 5)
         self.assertEqual(row["locked_until"], "2026-01-01 00:15:00")
@@ -72,36 +72,36 @@ class LockoutTests(LockoutBase):
 
     def test_attempts_during_a_lock_do_not_extend_it(self):
         self.clock(T0)
-        self.fail(self.alice, 5)
+        self.record_failures(self.alice, 5)
         before = dict(self.row(self.alice))
         self.clock("2026-01-01 00:10:00")
-        self.fail(self.alice, 3)
+        self.record_failures(self.alice, 3)
         self.assertEqual(dict(self.row(self.alice)), before)
 
     def test_lock_expires_and_a_new_cycle_starts_at_one(self):
         self.clock(T0)
-        self.fail(self.alice, 5)
+        self.record_failures(self.alice, 5)
         self.clock("2026-01-01 00:15:01")
         self.assertFalse(ratelimit.is_locked(self.row(self.alice)))
-        self.fail(self.alice, 1)
+        self.record_failures(self.alice, 1)
         row = self.row(self.alice)
         self.assertEqual(row["failed_attempts"], 1)
         self.assertIsNone(row["locked_until"])
 
     def test_second_cycle_locks_again_after_four_more_failures(self):
         self.clock(T0)
-        self.fail(self.alice, 5)
+        self.record_failures(self.alice, 5)
         self.clock("2026-01-01 01:00:00")
-        self.fail(self.alice, 4)
+        self.record_failures(self.alice, 4)
         self.assertFalse(ratelimit.is_locked(self.row(self.alice)))
-        self.fail(self.alice, 1)
+        self.record_failures(self.alice, 1)
         row = self.row(self.alice)
         self.assertTrue(ratelimit.is_locked(row))
         self.assertEqual(row["locked_until"], "2026-01-01 01:15:00")
 
     def test_still_locked_at_the_last_second_and_free_at_expiry(self):
         self.clock(T0)
-        self.fail(self.alice, 5)
+        self.record_failures(self.alice, 5)
         self.clock("2026-01-01 00:14:59")
         self.assertTrue(ratelimit.is_locked(self.row(self.alice)))
         self.clock("2026-01-01 00:15:00")
@@ -113,7 +113,7 @@ class LockoutTests(LockoutBase):
 
     def test_reset_does_not_clear_an_active_lock(self):
         self.clock(T0)
-        self.fail(self.alice, 5)
+        self.record_failures(self.alice, 5)
         before = dict(self.row(self.alice))
         self.clock("2026-01-01 00:10:00")
         self.reset(self.alice)
@@ -122,7 +122,7 @@ class LockoutTests(LockoutBase):
 
     def test_reset_clears_count_and_an_expired_lock(self):
         self.clock(T0)
-        self.fail(self.alice, 5)
+        self.record_failures(self.alice, 5)
         self.clock("2026-01-01 00:15:00")
         self.reset(self.alice)
         row = self.row(self.alice)
@@ -130,19 +130,19 @@ class LockoutTests(LockoutBase):
         self.assertFalse(ratelimit.is_locked(row))
 
     def test_reset_unknown_user_changes_nothing(self):
-        self.fail(self.alice, 2)
+        self.record_failures(self.alice, 2)
         self.reset(99)
         self.assertEqual(self.row(self.alice)["failed_attempts"], 2)
 
     def test_reset_after_partial_failures_starts_from_zero(self):
-        self.fail(self.alice, 3)
+        self.record_failures(self.alice, 3)
         with self.app.app_context():
             ratelimit.reset_failures(get_db(), self.alice)
-        self.fail(self.alice, 4)
+        self.record_failures(self.alice, 4)
         self.assertFalse(ratelimit.is_locked(self.row(self.alice)))
 
     def test_accounts_are_independent(self):
-        self.fail(self.alice, 5)
+        self.record_failures(self.alice, 5)
         self.assertTrue(ratelimit.is_locked(self.row(self.alice)))
         other = self.row(self.bob)
         self.assertEqual((other["failed_attempts"], other["locked_until"]), (0, None))
@@ -152,7 +152,7 @@ class LockoutTests(LockoutBase):
         self.assertTrue(ratelimit.is_locked(self.row(self.alice)))
 
     def test_changes_are_committed_before_returning(self):
-        self.fail(self.alice, 2)
+        self.record_failures(self.alice, 2)
         self.assertEqual(self.row(self.alice)["failed_attempts"], 2)  # read on a second connection
         with self.app.app_context():
             ratelimit.reset_failures(get_db(), self.alice)
@@ -209,7 +209,7 @@ class LockoutTests(LockoutBase):
         self.assertEqual(self.row(self.alice)["failed_attempts"], 4)
 
     def test_unknown_user_changes_nothing(self):
-        self.fail(99, 6)
+        self.record_failures(99, 6)
         self.assertEqual(self.row(self.alice)["failed_attempts"], 0)
         self.assertEqual(self.row(self.bob)["failed_attempts"], 0)
 
