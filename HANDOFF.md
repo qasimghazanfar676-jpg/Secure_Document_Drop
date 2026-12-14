@@ -487,3 +487,45 @@ Coordinate database and shared-interface changes.
 Perform security tests only against authorized local applications.
 Do not expose personal information or complete session cookies in evidence.
 Do not claim planned mechanisms are operational before implementation and verification.
+
+
+## Week 3 Final Verification Handoff
+
+**Date:** 2026-12-14
+
+### Completed implementation
+
+Week 3 includes TOTP authentication, CSRF protection, security-header
+hardening, hidden steganographic marking, recipient-specific watermark
+tracing, suspicious-activity alerts, and PNG/JPEG sanitization.
+
+Six controlled attack demonstrations are documented in
+`docs/evidence/attack1.md` through `attack6.md`.
+
+### Verification results
+
+- Full regression: 568 tests executed, 567 passed, 1 optional OCR skip.
+- Failures: 0.
+- Attack 4 focused tests: 7 passed.
+- Attack 4 mutation verification: 7/7 caught.
+- Dependency check: PASS.
+- Git diff check: PASS.
+
+### Remaining milestone steps
+
+1. Review and merge the finalization pull request.
+2. Verify the merged code using a clean clone.
+3. Obtain partner approval.
+4. Create and push the `week3-done` tag after approval.
+
+### Limitations
+
+This is a localhost academic prototype. Security demonstrations use
+synthetic data and controlled test clients/disposable fixtures.
+Live two-server browser testing has not been established.
+
+Image sanitization changes original PNG/JPEG bytes before encryption.
+Visible and hidden watermarks do not prevent copying or establish
+cryptographic proof of authorship.
+
+Never commit environment keys, databases, uploaded documents, or test logs.

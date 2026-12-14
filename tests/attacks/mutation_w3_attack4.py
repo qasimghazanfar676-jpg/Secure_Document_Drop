@@ -65,6 +65,7 @@ MUTANTS = [
         [
             ("validation.py", "if not data.startswith(_MAGIC[ext]):", "if False:"),
             ("validation.py", "if img.format != _PIL_FORMAT[ext]:", "if False:"),
+            ("validation.py", "if source.format != _PIL_FORMAT[ext]:", "if False:"),
         ],
         FOCUSED,
         "content and extension consistency checks are bypassed",
