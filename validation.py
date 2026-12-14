@@ -14,7 +14,7 @@ import io
 import re
 import time
 
-from PIL import Image
+from PIL import Image, ImageOps
 from pypdf import PasswordType, PdfReader, apply_configuration
 from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, NameObject
 
@@ -78,6 +78,11 @@ def validate_upload(file_storage):
         if error:
             return _fail(error)
 
+        if ext != "pdf":
+            data, error = _sanitize_image(data, ext)
+            if error:
+                return _fail(error)
+
         return True, ext, data
     except Exception:
         # Never leak internals; an unexpected parser failure is a rejection.
@@ -110,6 +115,54 @@ def _check_image(data, ext):
     except Exception:
         return "Corrupt or invalid image"
     return None
+
+
+def _sanitize_image(data, ext):
+    """Apply EXIF orientation and re-encode an image without carrying metadata."""
+    try:
+        with Image.open(io.BytesIO(data)) as source:
+            if source.format != _PIL_FORMAT[ext]:
+                return None, "File content does not match its extension"
+            source.load()
+            image = ImageOps.exif_transpose(source)
+            width, height = image.size
+            if width < 1 or height < 1:
+                return None, "Invalid image dimensions"
+            if width > MAX_DIMENSION or height > MAX_DIMENSION:
+                return None, "Image dimensions too large"
+            if width * height > MAX_PIXELS:
+                return None, "Image has too many pixels"
+
+            output = io.BytesIO()
+            if ext == "jpg":
+                if image.mode not in ("L", "RGB", "CMYK"):
+                    image = image.convert("RGB")
+                image.save(
+                    output,
+                    format="JPEG",
+                    quality=95,
+                    optimize=True,
+                )
+            else:
+                if image.mode in ("RGBA", "LA", "PA") or "transparency" in image.info:
+                    image = image.convert("RGBA")
+                image.save(output, format="PNG", optimize=True)
+            clean_data = output.getvalue()
+    except Exception:
+        return None, "Image could not be sanitized"
+
+    if len(clean_data) > MAX_SIZE:
+        return None, "Processed image too large (maximum 5 MB)"
+    error = _check_image(clean_data, ext)
+    if error:
+        return None, "Image could not be sanitized"
+    try:
+        with Image.open(io.BytesIO(clean_data)) as image:
+            if image.getexif() or "exif" in image.info or "icc_profile" in image.info:
+                return None, "Image metadata could not be removed"
+    except Exception:
+        return None, "Image could not be sanitized"
+    return clean_data, None
 
 
 # ------------------------------------------------------------------ PDFs ---

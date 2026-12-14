@@ -31,9 +31,10 @@ What this does NOT give you (say so honestly):
     * The CRC detects accidental corruption only. Anyone can write a frame with a valid
       CRC, so the payload is not authenticated. Callers must validate it against trusted
       data (leak_trace.py checks link, owner and recipient against the database).
-    * The mark lives in pixel LSBs of the first rows. Screenshots, resizing, cropping off
-      the top rows, JPEG or any lossy re-encoding, colour-mode conversion and deliberate
-      editing destroy or forge it.
+    * The mark lives in pixel LSBs of the first rows. Screenshots, substantial resizing,
+      cropping off the top rows, JPEG or other lossy re-encoding, colour-mode conversion
+      and deliberate editing may destroy or forge it. Small transformations can preserve
+      enough bits to remain traceable, so they are not a reliable way to remove the mark.
 """
 
 import json

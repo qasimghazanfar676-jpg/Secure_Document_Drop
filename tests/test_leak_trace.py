@@ -270,7 +270,7 @@ class UntraceableTests(TraceBase):
             "bad crc": png_bytes(flip_lsb(good, 60)),
             "wrong magic (valid crc)": png_bytes(write_frame(base, build_frame(b"{}", magic=b"SDD2"))),
             "jpeg recompressed": png_bytes(Image.open(io.BytesIO(buffer.getvalue())).convert("RGB")),
-            "resized": png_bytes(marked.resize((639, 400))),
+            "resized": png_bytes(marked.resize((600, 375))),
             "top rows cropped": png_bytes(marked.crop((0, 2, 640, 400))),
             "greyscale": png_bytes(marked.convert("L")),
             "palette": png_bytes(marked.convert("P")),

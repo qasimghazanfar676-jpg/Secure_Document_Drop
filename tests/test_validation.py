@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest import mock
 
-from PIL import Image
+from PIL import Image, PngImagePlugin
 from werkzeug.datastructures import FileStorage
 
 import validation
@@ -16,15 +16,23 @@ def upload(name, data):
     return FileStorage(stream=io.BytesIO(data), filename=name)
 
 
-def png_bytes(size=(40, 30), mode="RGB", color="red"):
+def png_bytes(size=(40, 30), mode="RGB", color="red", exif=None, pnginfo=None):
     buf = io.BytesIO()
-    Image.new(mode, size, color).save(buf, "PNG")
+    kwargs = {}
+    if exif is not None:
+        kwargs["exif"] = exif.tobytes()
+    if pnginfo is not None:
+        kwargs["pnginfo"] = pnginfo
+    Image.new(mode, size, color).save(buf, "PNG", **kwargs)
     return buf.getvalue()
 
 
-def jpg_bytes(size=(40, 30)):
+def jpg_bytes(size=(40, 30), exif=None, icc_profile=None):
     buf = io.BytesIO()
-    Image.new("RGB", size, "blue").save(buf, "JPEG")
+    kwargs = {"exif": exif.tobytes()} if exif is not None else {}
+    if icc_profile is not None:
+        kwargs["icc_profile"] = icc_profile
+    Image.new("RGB", size, "blue").save(buf, "JPEG", **kwargs)
     return buf.getvalue()
 
 
@@ -60,11 +68,23 @@ def pillow_pdf():
 class ValidUploads(unittest.TestCase):
     def test_valid_png(self):
         data = png_bytes()
-        self.assertEqual(validate_upload(upload("scan.png", data)), (True, "png", data))
+        ok, ext, clean = validate_upload(upload("scan.png", data))
+        self.assertTrue(ok)
+        self.assertEqual(ext, "png")
+        with Image.open(io.BytesIO(clean)) as image:
+            self.assertEqual(image.format, "PNG")
+            self.assertEqual(image.size, (40, 30))
+            self.assertEqual(image.getpixel((0, 0)), (255, 0, 0))
 
     def test_valid_jpg(self):
         data = jpg_bytes()
-        self.assertEqual(validate_upload(upload("photo.jpg", data)), (True, "jpg", data))
+        ok, ext, clean = validate_upload(upload("photo.jpg", data))
+        self.assertTrue(ok)
+        self.assertEqual(ext, "jpg")
+        with Image.open(io.BytesIO(clean)) as image:
+            self.assertEqual(image.format, "JPEG")
+            self.assertEqual(image.size, (40, 30))
+            self.assertFalse(image.getexif())
 
     def test_jpeg_extension_normalised_to_jpg(self):
         ok, ext, _ = validate_upload(upload("photo.jpeg", jpg_bytes()))
@@ -75,6 +95,60 @@ class ValidUploads(unittest.TestCase):
         ok, ext, _ = validate_upload(upload("SCAN.PNG", png_bytes()))
         self.assertTrue(ok)
         self.assertEqual(ext, "png")
+
+    def test_png_is_reencoded_without_metadata_and_with_exif_orientation(self):
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        metadata = PngImagePlugin.PngInfo()
+        metadata.add_text("Comment", "SYNTHETIC-PRIVATE-METADATA")
+        original = png_bytes((40, 30), exif=exif, pnginfo=metadata)
+
+        ok, ext, clean = validate_upload(upload("oriented.png", original))
+
+        self.assertTrue(ok)
+        self.assertEqual(ext, "png")
+        self.assertNotIn(b"SYNTHETIC-PRIVATE-METADATA", clean)
+        with Image.open(io.BytesIO(clean)) as image:
+            self.assertEqual(image.format, "PNG")
+            self.assertEqual(image.size, (30, 40))
+            self.assertFalse(image.getexif())
+            self.assertNotIn("Comment", image.info)
+
+    def test_jpeg_is_reencoded_without_metadata_and_with_exif_orientation(self):
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        exif[0x010E] = "SYNTHETIC-PRIVATE-METADATA"
+        original = jpg_bytes(
+            (40, 30),
+            exif=exif,
+            icc_profile=b"SYNTHETIC-ICC-PROFILE",
+        )
+
+        ok, ext, clean = validate_upload(upload("oriented.jpg", original))
+
+        self.assertTrue(ok)
+        self.assertEqual(ext, "jpg")
+        self.assertNotIn(b"SYNTHETIC-PRIVATE-METADATA", clean)
+        with Image.open(io.BytesIO(clean)) as image:
+            self.assertEqual(image.format, "JPEG")
+            self.assertEqual(image.size, (30, 40))
+            self.assertFalse(image.getexif())
+            self.assertNotIn("exif", image.info)
+            self.assertNotIn("icc_profile", image.info)
+
+    def test_reencoded_image_output_cannot_exceed_5_mib(self):
+        pixels = os.urandom(2500 * 2500 * 3)
+        image = Image.frombytes("RGB", (2500, 2500), pixels)
+        source = io.BytesIO()
+        image.save(source, "JPEG", quality=80, optimize=True)
+        original = source.getvalue()
+        self.assertLess(len(original), MAX_SIZE)
+
+        ok, error, clean = validate_upload(upload("large-output.jpg", original))
+
+        self.assertFalse(ok)
+        self.assertIn("too large", error.lower())
+        self.assertIsNone(clean)
 
     def test_valid_handbuilt_pdf(self):
         data = make_pdf()

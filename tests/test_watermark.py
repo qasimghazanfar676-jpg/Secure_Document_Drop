@@ -130,7 +130,9 @@ class VisibleContentTests(unittest.TestCase):
         lines = watermark._watermark_lines(INFO)
         self.assertEqual(lines, ["FOR HOSTEL ADMISSION ONLY",
                                  "Issued to: Test Hostel Lahore",
-                                 "Link #A7F3C1 | 2026-12-08 10:15:00"])
+                                 "Link #A7F3C1",
+                                 "Viewed (UTC): 2026-12-08 10:15:00",
+                                 "Viewer IP: 127.0.0.1"])
 
     def test_watermark_covers_every_part_of_the_page(self):
         marked = decode(apply_watermark(self.data, "image/png", INFO)[0])
@@ -149,13 +151,17 @@ class VisibleContentTests(unittest.TestCase):
     def test_each_visible_field_changes_the_output(self):
         reference = apply_watermark(self.data, "image/png", INFO)[0]
         for key, value in (("purpose", "Job application"), ("recipient", "Other Person"),
-                           ("link_public_id", "FFFFFF"), ("viewed_at", "2027-01-01 00:00:00")):
+                           ("link_public_id", "FFFFFF"), ("viewed_at", "2027-01-01 00:00:00"),
+                           ("ip", "203.0.113.9")):
             with self.subTest(field=key):
                 self.assertNotEqual(apply_watermark(self.data, "image/png", info(**{key: value}))[0], reference)
 
-    def test_ip_is_accepted_but_not_drawn_in_week_2(self):
+    def test_ip_and_utc_view_time_are_visible_per_view(self):
         reference = apply_watermark(self.data, "image/png", INFO)[0]
-        self.assertEqual(apply_watermark(self.data, "image/png", info(ip="203.0.113.9"))[0], reference)
+        changed_ip = apply_watermark(self.data, "image/png", info(ip="203.0.113.9"))[0]
+        changed_time = apply_watermark(self.data, "image/png", info(viewed_at="2027-01-01 00:00:00"))[0]
+        self.assertNotEqual(changed_ip, reference)
+        self.assertNotEqual(changed_time, reference)
 
     @unittest.skipUnless(shutil.which("tesseract"), "tesseract not installed (optional OCR check)")
     def test_ocr_can_read_purpose_recipient_and_public_id(self):
@@ -176,7 +182,10 @@ class VisibleContentTests(unittest.TestCase):
 
     def test_hostile_text_is_neutralised(self):
         hostile = "Eve\u202e\u200b\x00\n\r\tName" + "A" * 500
-        lines = watermark._watermark_lines(info(recipient=hostile, purpose="X\u202eY\x00" + "B" * 500))
+        lines = watermark._watermark_lines(
+            info(recipient=hostile, purpose="X\u202eY\x00" + "B" * 500,
+                 ip="203.0.113.9\u202e\n" + "1" * 500)
+        )
         for line in lines:
             self.assertTrue(all(c.isprintable() for c in line), repr(line))
             self.assertNotIn("\u202e", line)
@@ -251,7 +260,7 @@ class InputSafetyTests(unittest.TestCase):
                     self.assertRejected(self.png, "image/png", info(**{key: bad}), why="must be a string")
 
     def test_blank_visible_fields_are_rejected(self):
-        for key in ("purpose", "recipient", "link_public_id", "viewed_at"):
+        for key in ("purpose", "recipient", "link_public_id", "viewed_at", "ip"):
             for blank in ("", "   ", "\u200b\u202e", "\n\t"):
                 with self.subTest(key=key, blank=blank):
                     self.assertRejected(self.png, "image/png", info(**{key: blank}), why="must not be empty")
