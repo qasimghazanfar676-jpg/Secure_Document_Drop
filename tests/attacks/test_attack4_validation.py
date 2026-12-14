@@ -211,11 +211,16 @@ class SecureUploadEvidenceTests(unittest.TestCase):
                 self.assertEqual(row["original_name"], name)
                 self.assertRegex(row["stored_name"], r"^[0-9a-f]{32}\.bin$")
                 self.assertEqual(row["mime"], "image/png")
-                self.assertEqual(row["size_bytes"], len(data))
+                expected_ok, expected_type, expected_data = validate_upload(
+                    FileStorage(stream=io.BytesIO(data), filename=name)
+                )
+                self.assertTrue(expected_ok)
+                self.assertEqual(expected_type, "png")
+                self.assertEqual(row["size_bytes"], len(expected_data))
                 stored_path = self.storage / row["stored_name"]
                 self.assertTrue(stored_path.is_file())
                 from crypto_store import load_decrypted
-                self.assertEqual(load_decrypted(row["stored_name"]), data)
+                self.assertEqual(load_decrypted(row["stored_name"]), expected_data)
                 print(
                     "OBSERVED filename=%r status=%d random_storage_name=true"
                     % (name, response.status_code)
@@ -240,11 +245,28 @@ class SecureUploadEvidenceTests(unittest.TestCase):
         stored_path = self.storage / row["stored_name"]
         self.assertTrue(stored_path.is_file())
         from crypto_store import load_decrypted
-        self.assertEqual(load_decrypted(row["stored_name"]), data)
+        expected_ok, expected_type, expected_data = validate_upload(
+            FileStorage(
+                stream=io.BytesIO(data),
+                filename=row["original_name"],
+            )
+        )
+        self.assertTrue(expected_ok)
+        self.assertEqual(expected_type, "png")
+        self.assertEqual(load_decrypted(row["stored_name"]), expected_data)
         print(
             "OBSERVED submitted_filename=%r persisted_metadata=%r random_storage_name=true"
             % (submitted_name, row["original_name"])
         )
+
+    def test_content_extension_mismatch_is_rejected_independently(self):
+        data = png_bytes()
+        result = validate_upload(FileStorage(
+            stream=io.BytesIO(data),
+            filename="mismatch.jpg",
+        ))
+        self.assertFalse(result[0])
+        self.assertIsNone(result[2])
 
     def test_direct_validator_rejects_nul_filename(self):
         ok, error, returned = validate_upload(FileStorage(

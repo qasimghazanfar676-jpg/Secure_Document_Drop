@@ -72,14 +72,14 @@ was not changed to force a different outcome:
 - `sample.php.png`, `tax.return.png`, `PHOTO.PNG`, `CON.png`, `C:foo.png`, and
   `trailing-space.png ` were accepted when paired with valid PNG data.
 - Each accepted file was stored under a random 32-hex-character `.bin` name,
-  and decrypting that stored file reproduced the exact synthetic PNG bytes.
+  and decrypting that stored file reproduced the validated, sanitized PNG bytes.
   The submitted filename is metadata, not the storage path. Multi-dot names
   such as `sample.php.png` remain accepted by design.
 - The direct validator rejects a filename containing NUL.
 - The direct validator rejects the raw Windows-looking name `..\\..\\evil.png`.
   When sent through the Windows multipart test client, the route instead
   received/persisted metadata `....evil.png` and returned HTTP 302. It still
-  wrote only to a random `.bin` path and decrypted to the supplied PNG bytes.
+  wrote only to a random `.bin` path and decrypted to sanitized PNG bytes.
   This is a framework/multipart representation difference, not evidence that
   the submitted path selected a filesystem path. Do not claim every
   traversal-looking multipart name is rejected.
@@ -164,18 +164,30 @@ tests do not assess the full OWASP categories.
 This evidence is limited to tested paths and the local Python/Windows test
 stack. It is not a claim that the service is fully secure.
 
-## Screenshots to capture manually
+## Evidence screenshots
 
-No PNG files were generated. Capture the real PowerShell test output yourself:
+The following screenshots are committed in `docs/evidence/`:
 
-1. `attack4-secure.png`: run
-   `.\.venv\Scripts\python.exe -W error::DeprecationWarning -m unittest tests.attacks.test_attack4_validation.SecureUploadEvidenceTests -v`.
-   Capture the command, secure test names, observed filename lines, and final
-   `OK`.
-2. `attack4-vulnerable.png`: run
-   `.\.venv\Scripts\python.exe -W error::DeprecationWarning -m unittest tests.attacks.test_attack4_validation.DisposableDemoComparisonTests -v`.
-   Capture the actual JSON observation and final `OK`.
+- [Secure upload tests](attack4-secure.png)
+- [Disposable comparison tests](attack4-vulnerable.png)
 
-These commands use test clients, not the required `127.0.0.1:5000` and
-`127.0.0.1:5001` live-server setup. Do not represent these terminal screenshots
-as live-browser or port-isolation evidence.
+These screenshots show terminal/test-client evidence, not live browser
+sessions or two running application servers.
+
+## Week 3 final integration follow-up
+
+PNG/JPEG uploads are sanitized and re-encoded before encryption.
+The Attack 4 regression tests now compare decrypted stored bytes and
+recorded sizes against the validated, sanitized image.
+
+The U6 mutation was updated to cover the additional format check in
+the sanitization pipeline.
+
+Final verification on 2026-12-14:
+
+- Attack 4 focused tests: 7 passed.
+- Attack 4 mutations: 7/7 caught, no survivors.
+- Full project suite: 568 tests, 567 passed, 1 optional OCR skip,
+  zero failures.
+
+No production upload-validation control was weakened.

@@ -1,3 +1,37 @@
+
+## Week 3 Final Integrated Status
+
+**Verification date:** 2026-12-14
+
+Week 3 implementation includes TOTP two-factor authentication, CSRF
+protection, security-header hardening, hidden steganographic marking,
+recipient-specific watermark tracing, suspicious-activity alerts, and
+PNG/JPEG metadata sanitization.
+
+Six controlled security attack demonstrations are documented in
+`docs/evidence/attack1.md` through `attack6.md`.
+
+**Final verification:**
+- 568 automated tests executed.
+- 567 passed, 0 failed, 1 optional OCR test skipped.
+- Attack 4 mutation verification: 7/7 mutants caught.
+- Dependency check: PASS.
+- Git diff check: PASS.
+
+The attack demonstrations use synthetic data and isolated local test
+clients or disposable comparison fixtures. They do not constitute
+live two-server browser testing.
+
+This remains a localhost academic prototype, not a production service.
+Image sanitization can change uploaded bytes before encryption.
+Hidden marks are not cryptographic proof of origin, and visible
+watermarks do not prevent copying or screenshots.
+
+The older Week 1 and Week 2 sections below are retained as historical
+milestone records.
+
+---
+
 Secure Document Drop
 A Flask-based information security course project for CS-353, NUST SEECS, Group 08. The goal is controlled, temporary sharing of confidential documents. The integrated Week 2 implementation supports authenticated encrypted upload, owner-only preview, controlled recipient sharing, visible watermarking, account lockout, rate limiting and owner-specific audit history. This is a localhost academic prototype, not a production service.
 Current Functionality
